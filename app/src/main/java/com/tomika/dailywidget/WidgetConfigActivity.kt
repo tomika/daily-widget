@@ -1,6 +1,11 @@
 package com.tomika.dailywidget
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
@@ -16,6 +21,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 
 class WidgetConfigActivity : AppCompatActivity() {
+    private var appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         WidgetUpdater.refreshAll(this)
     }
@@ -23,6 +30,11 @@ class WidgetConfigActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_widget_config)
+        appWidgetId = intent?.extras?.getInt(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID
+        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        setResult(RESULT_CANCELED)
 
         val config = WidgetConfigStore.load(this)
         val sections = SectionType.entries
@@ -80,8 +92,27 @@ class WidgetConfigActivity : AppCompatActivity() {
         birthdayDays.setText(config.birthdayDaysAhead.toString())
         eventDays.setText(config.eventDaysAhead.toString())
 
+        val namesInput = findViewById<EditText>(R.id.input_name_days)
+        namesInput.setText(NameDayStore.serialize(NameDayStore.load(this)))
+
         findViewById<Button>(R.id.btn_permissions).setOnClickListener {
             permissionLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALENDAR))
+        }
+
+        findViewById<Button>(R.id.btn_name_days_import).setOnClickListener {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val raw = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+            if (raw.isBlank()) return@setOnClickListener
+            namesInput.setText(raw)
+            val imported = NameDayStore.deserialize(raw)
+            NameDayStore.save(this, imported.ifEmpty { NameDayProvider.defaultNames })
+            namesInput.setText(NameDayStore.serialize(NameDayStore.load(this)))
+            WidgetUpdater.refreshAll(this)
+        }
+
+        findViewById<Button>(R.id.btn_name_days_export).setOnClickListener {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("name_days", namesInput.text))
         }
 
         findViewById<TextView>(R.id.permissions_status).text = permissionSummary()
@@ -101,7 +132,12 @@ class WidgetConfigActivity : AppCompatActivity() {
                 eventDaysAhead = eventDays.text.toString().toIntOrNull()?.coerceIn(1, 30) ?: config.eventDaysAhead
             )
             WidgetConfigStore.save(this, saved)
+            NameDayStore.save(this, NameDayStore.deserialize(namesInput.text.toString()).ifEmpty { NameDayProvider.defaultNames })
             WidgetUpdater.refreshAll(this)
+            if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                setResult(RESULT_OK, result)
+            }
             finish()
         }
     }

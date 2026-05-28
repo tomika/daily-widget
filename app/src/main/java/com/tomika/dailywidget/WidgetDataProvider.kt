@@ -20,7 +20,7 @@ object WidgetDataProvider {
     fun buildLines(context: Context, config: WidgetConfig, now: LocalDate = LocalDate.now()): List<String> {
         val lineBuilders = mapOf(
             SectionType.DATE to { listOf("Dátum: ${now.format(huDateFormatter)}") },
-            SectionType.NAME_DAY to { listOf("Névnap: ${NameDayProvider.getNameDay(now)}") },
+            SectionType.NAME_DAY to { listOf("Névnap: ${NameDayProvider.getNameDay(context, now)}") },
             SectionType.BIRTHDAYS to { birthdayLines(context, now, config.birthdayDaysAhead) },
             SectionType.EVENTS to { eventLines(context, now, config.eventDaysAhead) }
         )

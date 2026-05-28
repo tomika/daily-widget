@@ -14,6 +14,10 @@
     <string name="background_color_hint">Háttérszín (például #00000000)</string>
     <string name="birthday_days_hint">Születésnapok hány napra előre</string>
     <string name="event_days_hint">Események hány napra előre</string>
+    <string name="name_days_editor">Névnap adatok (MM-DD=Név1, Név2)</string>
+    <string name="name_days_hint">Példa: 05-28=Emil, Csanád</string>
+    <string name="import_name_days">Névnapok importálása (vágólapról)</string>
+    <string name="export_name_days">Névnapok exportálása (vágólapra)</string>
     <string name="request_permissions">Engedélyek kérése</string>
     <string name="save">Mentés</string>
     <string name="permissions_template">Névjegyek: %1$s, Naptár: %2$s</string>

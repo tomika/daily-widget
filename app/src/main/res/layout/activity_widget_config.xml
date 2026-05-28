@@ -106,6 +106,34 @@
             android:inputType="number" />
 
         <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/name_days_editor"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/input_name_days"
+            android:layout_width="match_parent"
+            android:layout_height="160dp"
+            android:gravity="top|start"
+            android:hint="@string/name_days_hint"
+            android:inputType="textMultiLine"
+            android:scrollbars="vertical" />
+
+        <Button
+            android:id="@+id/btn_name_days_import"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/import_name_days" />
+
+        <Button
+            android:id="@+id/btn_name_days_export"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/export_name_days" />
+
+        <TextView
             android:id="@+id/permissions_status"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
