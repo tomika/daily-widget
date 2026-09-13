@@ -1,0 +1,3 @@
+interface:
+  display_name: "Daily Widget context"
+  short_description: "Use the shared CLAUDE.md guidance for Daily Widget work"
