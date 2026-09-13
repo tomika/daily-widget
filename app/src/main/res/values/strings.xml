@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Daily Widget</string>
+    <string name="config_title">Widget beállítások</string>
+    <string name="widget_loading">Betöltés…</string>
+    <string name="widget_description">Dátum, névnap, születésnap és naptáresemény widget</string>
+    <string name="config_sections">Szekciók és sorrend</string>
+    <string name="section_date">Dátum</string>
+    <string name="section_nameday">Mai névnap</string>
+    <string name="section_birthdays">Közelgő születésnapok</string>
+    <string name="section_events">Közelgő események</string>
+    <string name="font_size_default">Betűméret: 16sp</string>
+    <string name="font_size_template">Betűméret: %1$dsp</string>
+    <string name="text_color_hint">Szövegszín (például #FF111111)</string>
+    <string name="background_color_hint">Háttérszín (például #00000000)</string>
+    <string name="birthday_days_hint">Születésnapok hány napra előre</string>
+    <string name="event_days_hint">Események hány napra előre</string>
+    <string name="name_days_editor">Névnap adatok (MM-DD=Név1, Név2)</string>
+    <string name="name_days_hint">Példa: 05-28=Emil, Csanád</string>
+    <string name="import_name_days">Névnapok importálása (vágólapról)</string>
+    <string name="export_name_days">Névnapok exportálása (vágólapra)</string>
+    <string name="request_permissions">Engedélyek kérése</string>
+    <string name="save">Mentés</string>
+    <string name="permissions_template">Névjegyek: %1$s, Naptár: %2$s</string>
+</resources>
