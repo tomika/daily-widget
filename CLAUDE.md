@@ -24,7 +24,7 @@ export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"
 ./gradlew lint                   # Android Lint; there is no ktlint/detekt setup
 ```
 
-`install.bat` (debug build to the connected device) and `release.bat` (signed Play bundle in `release/`) are the user's scripts. The version is read from `version.properties`. `release.bat` never handles the password: `jarsigner` asks for it. Values typed by the user must only be checked through `set`, because `echo %VALUE%` runs whatever follows an ampersand. Keep the `.bat` files in CRLF.
+`install.bat` (debug build to the connected device) and `release.bat` (signed Play bundle in `release/`) are the user's scripts. `release.bat` only starts `tools/release.ps1`, which has to run in Windows PowerShell 5.1 (ASCII only). `version.properties` holds the last version name and whether it was released; the version code is calculated from the name, in the script and in `app/build.gradle.kts` alike. During a release the new version is passed as `-PreleaseVersion` and saved only after signing. The key passwords are kept encrypted (DPAPI) in the ignored `keystore.properties` and must not get into command lines, output or the environment of Gradle. Keep the `.bat` files in CRLF.
 
 Configuration cache, parallel execution and the build cache are on; an unexpected `Configuration cache problems` failure usually means a task was given a non-serializable input, not that the cache should be disabled.
 

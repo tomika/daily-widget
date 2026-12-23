@@ -5,9 +5,10 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-val version = Properties().apply {
+// release.bat passes the version that it is about to make, and saves it only when the bundle is ready.
+val appVersion: String = providers.gradleProperty("releaseVersion").orNull ?: Properties().apply {
     load(providers.fileContents(rootProject.layout.projectDirectory.file("version.properties")).asText.get().reader())
-}
+}.getProperty("versionName")
 
 android {
     namespace = "com.tomika.dailywidget"
@@ -17,8 +18,8 @@ android {
         applicationId = "com.tomika.dailywidget"
         minSdk = 26
         targetSdk = 36
-        versionCode = version.getProperty("versionCode").toInt()
-        versionName = version.getProperty("versionName")
+        versionCode = appVersion.split('.').map(String::toInt).let { (major, minor, patch) -> major * 1_000_000 + minor * 1_000 + patch }
+        versionName = appVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

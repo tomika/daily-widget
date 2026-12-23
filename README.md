@@ -62,9 +62,11 @@ Both scripts use the JDK of Android Studio unless `JAVA_HOME` is set.
 
 - `install.bat` builds the debug version and installs it on the connected device over the existing one, keeping its settings.
   With several devices, name one: `install.bat SERIAL`. The app is installed for the main user of the device only.
-- `release.bat` builds the signed bundle for Google Play into the `release` folder. It asks for the keystore and its alias once
-  and remembers them in `keystore.properties`, which git ignores; the password is asked for every time and never stored.
-  It also asks for the version, which is kept in `version.properties`: commit that file after a release.
+- `release.bat` builds the signed bundle for Google Play into the `release` folder and raises the version by itself:
+  1.2.3 is followed by 1.2.4, with `release.bat minor` by 1.3.0, with `release.bat major` by 2.0.0, and `release.bat 1.4.0` makes exactly that version.
+  The version is kept in `version.properties` and only changes when the bundle is ready: commit that file after a release.
+  The keystore, its alias and its password are asked for once and remembered in `keystore.properties`, which git ignores.
+  Windows encrypts the password for the current user on the current computer; delete the file to enter everything again.
 
 A device that has the app from Google Play does not accept the debug version over it, and the other way round, because their signatures differ.
 
