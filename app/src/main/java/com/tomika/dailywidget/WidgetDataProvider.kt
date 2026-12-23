@@ -8,14 +8,14 @@ import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
 import java.time.Instant
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
 object WidgetDataProvider {
-    private val huDateFormatter = DateTimeFormatter.ofPattern("yyyy. MMMM d.", Locale("hu", "HU"))
-    private val shortDateFormatter = DateTimeFormatter.ofPattern("MM.dd")
+    private fun shortDate(context: Context, date: LocalDate): String = date.format(
+        DateTimeFormatter.ofPattern(context.getString(R.string.short_date_pattern), context.resources.configuration.locales[0]))
 
     fun buildLines(context: Context, config: WidgetConfig, now: LocalDate = LocalDate.now()): List<String> {
         return config.sectionOrder
@@ -24,16 +24,40 @@ object WidgetDataProvider {
     }
 
     fun sectionLines(context: Context, config: WidgetConfig, section: SectionType,
-                     now: LocalDate = LocalDate.now()): List<String> = when (section) {
-        SectionType.DATE -> listOf("Dátum: ${now.format(huDateFormatter)}")
-        SectionType.NAME_DAY -> listOf("Névnap: ${NameDayProvider.getNameDay(context, now)}")
-        SectionType.BIRTHDAYS -> birthdayLines(context, now, config.birthdayDaysAhead)
+                     now: LocalDate = LocalDate.now()): List<String> {
+        val lines = when (section) {
+        SectionType.DATE -> listOf(WidgetFormatting.date(context, config, now))
+        SectionType.NAME_DAY -> listOf(NameDayProvider.getNameDay(context, now))
+        SectionType.BIRTHDAYS -> birthdayLines(context, now, config.birthdayDaysAhead, config.birthdayDateStyle)
         SectionType.EVENTS -> eventLines(context, now, config.eventDaysAhead)
+        }
+        return WidgetFormatting.decorate(context, config, section, lines.joinToString("\n")).split("\n")
     }
 
-    private fun birthdayLines(context: Context, now: LocalDate, daysAhead: Int): List<String> {
+    fun birthdayDateLabel(context: Context, now: LocalDate, date: LocalDate,
+                          style: BirthdayDateStyle): String {
+        if (style == BirthdayDateStyle.DATE || date.isBefore(now)) return shortDate(context, date)
+        val days = ChronoUnit.DAYS.between(now, date).toInt()
+        if (days == 0) return context.getString(R.string.relative_today)
+        if (days == 1) return context.getString(R.string.relative_tomorrow)
+        if (days == 2) return context.getString(R.string.relative_day_after_tomorrow)
+
+        val weekdays = context.resources.getStringArray(R.array.relative_weekdays)
+        val weekday = weekdays[date.dayOfWeek.value - 1]
+        val thisMonday = now.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        val dateMonday = date.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        return when (val weeks = ChronoUnit.WEEKS.between(thisMonday, dateMonday).toInt()) {
+            0 -> context.getString(R.string.relative_this_week, weekday)
+            1 -> context.getString(R.string.relative_next_week, weekday)
+            else -> context.resources.getQuantityString(R.plurals.relative_weeks_later,
+                weeks, weeks, weekday)
+        }
+    }
+
+    private fun birthdayLines(context: Context, now: LocalDate, daysAhead: Int,
+                              style: BirthdayDateStyle): List<String> {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            return listOf("Születésnapok: névjegyengedély hiányzik")
+            return listOf(context.getString(R.string.contacts_missing))
         }
 
         val rows = mutableListOf<Pair<LocalDate, String>>()
@@ -68,15 +92,15 @@ object WidgetDataProvider {
             }
         }
 
-        if (rows.isEmpty()) return listOf("Születésnapok: nincs a következő napokban")
-        return listOf("Születésnapok:") + rows.sortedBy { it.first }.map { (date, name) ->
-            "${date.format(shortDateFormatter)} - $name"
+        if (rows.isEmpty()) return listOf(context.getString(R.string.no_birthdays))
+        return rows.sortedBy { it.first }.map { (date, name) ->
+            context.getString(R.string.birthday_line, birthdayDateLabel(context, now, date, style), name)
         }
     }
 
     private fun eventLines(context: Context, now: LocalDate, daysAhead: Int): List<String> {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
-            return listOf("Események: naptárengedély hiányzik")
+            return listOf(context.getString(R.string.calendar_missing))
         }
 
         val zone = ZoneId.systemDefault()
@@ -106,9 +130,9 @@ object WidgetDataProvider {
             }
         }
 
-        if (rows.isEmpty()) return listOf("Események: nincs közelgő bejegyzés")
-        return listOf("Események:") + rows.map { (date, title) ->
-            "${date.format(shortDateFormatter)} - $title"
+        if (rows.isEmpty()) return listOf(context.getString(R.string.no_events))
+        return rows.map { (date, title) ->
+            "${shortDate(context, date)} - $title"
         }
     }
 }

@@ -24,22 +24,22 @@ internal class NameDayCalendar(
     private val grid = ui.column()
     private val title = ui.button("") { chooseMonth() }
     private val results = ui.column()
-    private val search = ui.field("Név vagy dátum keresése (pl. Anna, 07-26)")
+    private val search = ui.field(ui.context.getString(R.string.search_names))
     private val months = (1..12).map {
-        java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.FULL, Locale("hu"))
+        java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.FULL, ui.context.resources.configuration.locales[0])
             .replaceFirstChar(Char::titlecase)
     }
     init {
-        view.addView(ui.text("Névnapnaptár", 24f, true))
-        view.addView(ui.text("Koppints egy napra a nevek szerkesztéséhez. A módosítások minden évben érvényesek."))
+        view.addView(ui.text(ui.context.getString(R.string.calendar_title), 24f, true))
+        view.addView(ui.text(ui.context.getString(R.string.calendar_hint)))
         view.addView(search)
         search.doAfterTextChanged { renderResults() }
         val navigation = ui.row()
-        navigation.addView(ui.button("‹") { changeMonth(-1) }.apply { contentDescription = "Előző hónap" })
+        navigation.addView(ui.button("‹") { changeMonth(-1) }.apply { contentDescription = ui.context.getString(R.string.previous_month) })
         ui.addWeighted(navigation, title)
-        navigation.addView(ui.button("›") { changeMonth(1) }.apply { contentDescription = "Következő hónap" })
+        navigation.addView(ui.button("›") { changeMonth(1) }.apply { contentDescription = ui.context.getString(R.string.next_month) })
         view.addView(navigation)
-        view.addView(ui.button("Ugrás a mai naphoz") {
+        view.addView(ui.button(ui.context.getString(R.string.jump_today)) {
             month = LocalDate.now().monthValue
             monthChanged(month)
             render()
@@ -55,7 +55,7 @@ internal class NameDayCalendar(
         render()
     }
     private fun chooseMonth() {
-        MaterialAlertDialogBuilder(ui.context).setTitle("Hónap kiválasztása")
+        MaterialAlertDialogBuilder(ui.context).setTitle(ui.context.getString(R.string.choose_month))
             .setSingleChoiceItems(months.toTypedArray(), month - 1) { dialog, which ->
                 month = which + 1
                 monthChanged(month)
@@ -67,7 +67,9 @@ internal class NameDayCalendar(
         title.text = "${months[month - 1]} · ${LocalDate.now().year}"
         grid.removeAllViews()
         val header = ui.row()
-        listOf("H", "K", "Sze", "Cs", "P", "Szo", "V").forEach {
+        java.time.DayOfWeek.entries.map {
+            it.getDisplayName(java.time.format.TextStyle.SHORT, ui.context.resources.configuration.locales[0])
+        }.forEach {
             ui.addWeighted(header, ui.text(it, 12f, true).apply { gravity = Gravity.CENTER })
         }
         grid.addView(header)
@@ -88,7 +90,8 @@ internal class NameDayCalendar(
                         ellipsize = TextUtils.TruncateAt.END
                         background = ui.rounded(if (yearMonth.atDay(day) == LocalDate.now()) ui.accent else ui.surface, 8)
                         if (yearMonth.atDay(day) == LocalDate.now()) setTextColor(ui.color(com.google.android.material.R.attr.colorOnPrimary))
-                        contentDescription = "${months[month - 1]} $day: ${name.ifBlank { "nincs adat" }}. Szerkesztés"
+                        contentDescription = ui.context.getString(R.string.edit_day_description,
+                            months[month - 1], day, name.ifBlank { ui.context.getString(R.string.no_data) })
                         isFocusable = true
                         setOnClickListener { editDay(key) }
                     }
@@ -100,7 +103,7 @@ internal class NameDayCalendar(
             grid.addView(row)
         }
         if (month == 2 && !yearMonth.isLeapYear) {
-            grid.addView(ui.button("Február 29. · szökőévi bejegyzés") { editDay("02-29") })
+            grid.addView(ui.button(ui.context.getString(R.string.leap_day)) { editDay("02-29") })
         }
         renderResults()
     }
@@ -112,25 +115,26 @@ internal class NameDayCalendar(
         val matches = names().toSortedMap().filter { (date, value) ->
             value.contains(query, ignoreCase = true) || date.contains(query)
         }
-        results.addView(ui.text("${matches.size} találat"))
+        results.addView(ui.text(ui.context.resources.getQuantityString(R.plurals.result_count, matches.size, matches.size)))
         matches.forEach { (key, value) ->
             results.addView(ui.button("$key · $value") { editDay(key) })
         }
     }
     private fun editDay(key: String) {
         val body = ui.column().apply { setPadding(ui.dp(24), 0, ui.dp(24), 0) }
-        body.addView(ui.text("Nevek vesszővel elválasztva. Az üres mező törli a nap bejegyzését."))
-        val field = ui.field("Névnapok", names()[key].orEmpty()).apply {
+        body.addView(ui.text(ui.context.getString(R.string.edit_names_hint)))
+        val field = ui.field(ui.context.getString(R.string.tab_name_days), names()[key].orEmpty()).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             maxLines = 5
         }
         body.addView(field)
         val title = MonthDay.parse("--$key").atYear(2000)
-            .format(DateTimeFormatter.ofPattern("MMMM d.", Locale("hu")))
+            .format(DateTimeFormatter.ofPattern(ui.context.getString(R.string.month_day_pattern),
+                ui.context.resources.configuration.locales[0]))
         val dialog = MaterialAlertDialogBuilder(ui.context).setTitle(title).setView(body)
-            .setNegativeButton("Mégse", null)
-            .setNeutralButton("Alapérték", null)
-            .setPositiveButton("Alkalmaz", null).create()
+            .setNegativeButton(ui.context.getString(R.string.cancel), null)
+            .setNeutralButton(ui.context.getString(R.string.default_value), null)
+            .setPositiveButton(ui.context.getString(R.string.apply), null).create()
         dialog.setOnShowListener {
             dialog.getButton(-3).setOnClickListener {
                 field.setText(NameDayProvider.defaultNames[key].orEmpty())
@@ -140,7 +144,7 @@ internal class NameDayCalendar(
                 val normalized = raw.split(",", "\n").map(String::trim).filter(String::isNotEmpty)
                     .distinct().joinToString(", ")
                 if (normalized.length > 500 || normalized.contains("=")) {
-                    field.error = "Legfeljebb 500 karakter, egyenlőségjel nélkül."
+                    field.error = ui.context.getString(R.string.name_validation)
                 } else {
                     val updated = names().toMutableMap()
                     if (normalized.isEmpty()) updated.remove(key) else updated[key] = normalized

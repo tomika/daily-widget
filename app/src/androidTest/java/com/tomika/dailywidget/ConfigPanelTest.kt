@@ -40,11 +40,57 @@ class ConfigPanelTest {
                 }
                 assertEquals(4, descendants(root).filterIsInstance<RecyclerView>().single().adapter!!.itemCount)
                 snapshot("appearance.png")
+                assertEquals((240 * activity.resources.displayMetrics.density).toInt(),
+                    root.findViewById<View>(R.id.widget_container).width)
+                val previewControls = descendants(root).filterIsInstance<android.widget.SeekBar>()
+                    .filter { it.contentDescription == activity.getString(R.string.preview_width) ||
+                        it.contentDescription == activity.getString(R.string.preview_height) }
+                assertEquals(2, previewControls.size)
+                val editors = descendants(root).filterIsInstance<RecyclerView>().single()
+                assertEquals(4, editors.childCount)
+                assertTrue(editors.height >= editors.getChildAt(3).bottom)
+                for (section in SectionType.entries) {
+                    val label = activity.getString(R.string.show_section, section.label(activity))
+                    assertTrue(descendants(editors).any { it.contentDescription == label })
+                }
+                assertTrue(descendants(editors).filterIsInstance<android.widget.TextView>().any {
+                    it.text.contains(activity.getString(R.string.birthday_date_style_date))
+                })
+                assertTrue(descendants(root).filterIsInstance<android.widget.SeekBar>()
+                    .none { it.contentDescription == activity.getString(R.string.columns) })
+                val layoutMode = descendants(root).filterIsInstance<android.widget.Spinner>()
+                    .single { it.contentDescription == activity.getString(R.string.layout_mode) }
+                layoutMode.onItemSelectedListener!!.onItemSelected(layoutMode, null, LayoutMode.GRID.ordinal,
+                    LayoutMode.GRID.ordinal.toLong())
+                assertTrue(descendants(root).filterIsInstance<android.widget.SeekBar>()
+                    .any { it.contentDescription == activity.getString(R.string.columns) })
+                snapshot("appearance-grid.png")
+                // All cards remain reachable even when their widget content is hidden.
+                val toggle = descendants(editors).filterIsInstance<com.google.android.material.switchmaterial.SwitchMaterial>().first()
+                val checked = toggle.isChecked
+                toggle.isChecked = !checked
+                snapshot("appearance-toggle.png")
+                assertEquals(4, editors.childCount)
+                toggle.isChecked = checked
+                snapshot("appearance-restored.png")
+                assertTrue(descendants(root).filterIsInstance<android.widget.SeekBar>()
+                    .any { it.contentDescription == activity.getString(R.string.margin_left) })
+                var ancestor = editors.parent
+                while (ancestor !is android.widget.ScrollView) ancestor = ancestor.parent
+                val widget = root.findViewById<View>(R.id.widget_container)
+                val before = IntArray(2).also(widget::getLocationOnScreen)
+                (ancestor as android.widget.ScrollView).scrollTo(0, editors.bottom)
+                val after = IntArray(2).also(widget::getLocationOnScreen)
+                assertEquals(before[1], after[1])
+                assertTrue(widget.getGlobalVisibleRect(android.graphics.Rect()))
+                snapshot("appearance-sections.png")
                 val tabs = descendants(root).filterIsInstance<TabLayout>().single()
                 tabs.getTabAt(1)!!.select()
-                assertTrue(descendants(root).any { it.contentDescription?.contains("Szerkesztés") == true })
+                assertTrue(descendants(root).any { it.contentDescription?.contains(activity.getString(R.string.edit)) == true })
                 snapshot("calendar.png")
                 tabs.getTabAt(2)!!.select()
+                assertTrue(descendants(root).filterIsInstance<android.widget.SeekBar>()
+                    .none { it.contentDescription == activity.getString(R.string.margin_left) })
                 snapshot("settings.png")
             }
         } finally {

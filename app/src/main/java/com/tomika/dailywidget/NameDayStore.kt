@@ -3,6 +3,18 @@ package com.tomika.dailywidget
 import android.content.Context
 import androidx.core.content.edit
 
+enum class NameDayImportProblem { BAD_ROW, DUPLICATE, MISSING_NAME, EMPTY }
+
+class NameDayImportException(val problem: NameDayImportProblem, val line: Int = 0, val date: String = "") :
+    IllegalArgumentException(problem.name) {
+    fun displayMessage(context: Context): String = when (problem) {
+        NameDayImportProblem.BAD_ROW -> context.getString(R.string.import_bad_row, line)
+        NameDayImportProblem.DUPLICATE -> context.getString(R.string.import_duplicate, line, date)
+        NameDayImportProblem.MISSING_NAME -> context.getString(R.string.import_missing_name, line)
+        NameDayImportProblem.EMPTY -> context.getString(R.string.import_empty)
+    }
+}
+
 object NameDayStore {
     private const val PREFS = "daily_widget_config"
     private const val KEY_NAME_DAYS = "name_days"
@@ -50,18 +62,18 @@ object NameDayStore {
             val trimmed = line.trim()
             if (trimmed.isNotEmpty()) {
                 val parts = trimmed.split("=", limit = 2)
-                require(parts.size == 2 && validDate(parts[0].trim()) &&
-                    parts[1].isNotBlank() && parts[1].length <= 500 && !parts[1].contains("=")) {
-                    "Hibás ${index + 1}. sor. Várt formátum: MM-DD=Név1, Név2"
+                if (!(parts.size == 2 && validDate(parts[0].trim()) &&
+                    parts[1].isNotBlank() && parts[1].length <= 500 && !parts[1].contains("="))) {
+                    throw NameDayImportException(NameDayImportProblem.BAD_ROW, index + 1)
                 }
                 val key = parts[0].trim()
-                require(!result.containsKey(key)) { "Ismétlődő dátum a ${index + 1}. sorban: $key" }
+                if (result.containsKey(key)) throw NameDayImportException(NameDayImportProblem.DUPLICATE, index + 1, key)
                 result[key] = parts[1].split(",").map(String::trim).filter(String::isNotEmpty)
                     .distinct().joinToString(", ")
-                require(result[key]!!.isNotBlank()) { "Hiányzó név a ${index + 1}. sorban." }
+                if (result[key]!!.isBlank()) throw NameDayImportException(NameDayImportProblem.MISSING_NAME, index + 1)
             }
         }
-        require(result.isNotEmpty()) { "A fájl nem tartalmaz névnapadatot." }
+        if (result.isEmpty()) throw NameDayImportException(NameDayImportProblem.EMPTY)
         return result
     }
 }

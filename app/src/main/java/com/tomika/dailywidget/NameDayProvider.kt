@@ -375,8 +375,8 @@ object NameDayProvider {
     )
 
     fun getNameDay(context: Context, date: LocalDate): String {
-        val key = "%02d-%02d".format(date.monthValue, date.dayOfMonth)
+        val key = java.time.MonthDay.from(date).toString().removePrefix("--")
         val names = NameDayStore.load(context)
-        return names[key] ?: "Nincs névnap adat"
+        return names[key] ?: context.getString(R.string.no_name_day)
     }
 }
