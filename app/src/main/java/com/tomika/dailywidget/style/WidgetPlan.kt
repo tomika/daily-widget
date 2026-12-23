@@ -1,0 +1,63 @@
+package com.tomika.dailywidget.style
+
+/** Bounds in dp, relative to the top left corner of the widget. */
+data class Bounds(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val width get() = right - left
+    val height get() = bottom - top
+    fun contains(x: Float, y: Float) = x in left..right && y in top..bottom
+}
+
+data class TextLook(val font: WidgetFont, val sizeSp: Float, val bold: Boolean, val italic: Boolean, val color: Int)
+data class TextRun(val text: String, val look: TextLook)
+
+enum class Align { START, CENTER, END }
+enum class Corners { ALL, LEFT, TOP }
+enum class Symbol { CAKE, EVENT }
+
+sealed interface PlanItem { val bounds: Bounds }
+data class Fill(override val bounds: Bounds, val color: Int, val radius: Int = 0, val corners: Corners = Corners.ALL) : PlanItem
+/** Text is centered vertically unless it starts at the [top]. */
+data class Label(override val bounds: Bounds, val runs: List<TextRun>, val align: Align = Align.START,
+                 val maxLines: Int = 1, val shadow: Boolean = false, val top: Boolean = false) : PlanItem {
+    val text get() = runs.joinToString("") { it.text }
+}
+data class Icon(override val bounds: Bounds, val symbol: Symbol, val color: Int) : PlanItem
+
+/** Where an element ended up, so that the live canvas can select it by touch. */
+data class Zone(val element: String, val bounds: Bounds)
+
+/** The finished drawing of one widget size in one color mode; items are painted in order. */
+class WidgetPlan(val width: Float, val height: Float, val items: List<PlanItem>, val zones: List<Zone>) {
+    fun elementAt(x: Float, y: Float) = zones.lastOrNull { it.bounds.contains(x, y) }?.element
+}
+
+/** Text dimensions in dp, including the font scale chosen in the system settings. */
+interface TextMeasurer {
+    fun width(text: String, look: TextLook): Float
+    fun lineHeight(look: TextLook): Float
+}
+
+class PlanBuilder(private val width: Float, private val height: Float) {
+    private val items = mutableListOf<PlanItem>()
+    private val zones = mutableListOf<Zone>()
+
+    private fun clip(b: Bounds): Bounds? = Bounds(b.left.coerceIn(0f, width), b.top.coerceIn(0f, height),
+        b.right.coerceIn(0f, width), b.bottom.coerceIn(0f, height)).takeIf { it.width >= 1f && it.height >= 1f }
+
+    fun fill(bounds: Bounds, color: Int, radius: Int = 0, corners: Corners = Corners.ALL) {
+        if (color ushr 24 != 0) clip(bounds)?.let { items += Fill(it, color, radius, corners) }
+    }
+    fun paragraph(bounds: Bounds, runs: List<TextRun>, maxLines: Int) {
+        if (runs.any { it.text.isNotEmpty() }) clip(bounds)?.let { items += Label(it, runs, maxLines = maxLines, top = true) }
+    }
+    fun label(bounds: Bounds, text: String, look: TextLook, align: Align = Align.START, shadow: Boolean = false) {
+        if (text.isNotEmpty()) clip(bounds)?.let { items += Label(it, listOf(TextRun(text, look)), align, 1, shadow) }
+    }
+    fun icon(bounds: Bounds, symbol: Symbol, color: Int) { clip(bounds)?.let { items += Icon(it, symbol, color) } }
+    fun zone(element: String, bounds: Bounds) { clip(bounds)?.let { zones += Zone(element, it) } }
+    fun build() = WidgetPlan(width, height, items, zones)
+}
+
+/** Replaces the alpha channel with [percent]. */
+fun Int.withOpacity(percent: Int) = (this and 0x00FFFFFF) or ((percent.coerceIn(0, 100) * 255 + 50) / 100 shl 24)
+fun Int.isLight() = (this shr 16 and 255) * .3f + (this shr 8 and 255) * .59f + (this and 255) * .11f > 160

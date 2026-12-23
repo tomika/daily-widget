@@ -1,61 +1,83 @@
 package com.tomika.dailywidget
 
-import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
-import android.widget.*
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.core.widget.doAfterTextChanged
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.tabs.TabLayout
+import com.tomika.dailywidget.style.ElementSpec
+import com.tomika.dailywidget.style.Elements
+import com.tomika.dailywidget.style.SharedOptions
+import com.tomika.dailywidget.style.WidgetDataLoader
+import com.tomika.dailywidget.style.WidgetSettings
+import com.tomika.dailywidget.style.WidgetSettingsStore
+import com.tomika.dailywidget.style.WidgetStyle
+import com.tomika.dailywidget.style.WidgetStyles
+import com.tomika.dailywidget.style.WidgetTheme
+import com.tomika.dailywidget.style.permitted
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.concurrent.Executors
 
+/**
+ * Three screens share one draft: the live canvas, the list of all settings and the name day calendar.
+ * Nothing is stored until [save].
+ */
 class WidgetConfigActivity : AppCompatActivity() {
     private class UiMessageException(val messageId: Int) : IllegalArgumentException()
+    private enum class Screen { CANVAS, ALL, NAMES }
+
     private lateinit var ui: ConfigUi
-    private lateinit var draft: WidgetConfig
-    private lateinit var original: WidgetConfig
+    private lateinit var controls: SettingControls
+    private lateinit var draft: WidgetSettings
+    private lateinit var original: WidgetSettings
     private lateinit var names: Map<String, String>
     private lateinit var originalNames: Map<String, String>
-    private lateinit var previewPanel: LinearLayout
-    private lateinit var body: LinearLayout
-    private lateinit var status: TextView
-    private lateinit var saveButton: View
-    private var preview: LinearLayout? = null
-    private var adapter: SectionAdapter? = null
-    private var selectedTab = 0
-    private var editingDark = false
-    private var previewWidthCells = 3
-    private var previewHeightCells = 2
-    private var previewDimensions: TextView? = null
+    private lateinit var root: LinearLayout
+    private var screen = Screen.CANVAS
+    private var parent = Screen.CANVAS
+    private var element = Elements.STYLE
+    private var expanded: String? = null
+    private var dark = false
+    private var size = 0
     private var month = LocalDate.now().monthValue
     private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var pendingExport: String? = null
     private var saving = false
+    private var bars = Insets.NONE
     private val worker = Executors.newSingleThreadExecutor()
 
-    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (selectedTab == 2) renderPage()
-        notice(getString(R.string.permissions_updated))
+    // Views of the current screen that change without rebuilding it.
+    private var stage: View? = null
+    private var previewArea: FrameLayout? = null
+    private var sheet: LinearLayout? = null
+    private var sheetScroll: ScrollView? = null
+
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // After a permanent refusal the system no longer asks, so only its settings page can help.
+        if (!granted) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
     }
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importNames(uri)
@@ -66,412 +88,471 @@ class WidgetConfigActivity : AppCompatActivity() {
         if (uri != null && content != null) backgroundTask({
             contentResolver.openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(content) }
                 ?: throw UiMessageException(R.string.file_write_error)
-        }) { notice(getString(R.string.export_success)) }
+        }) { notice(R.string.export_success) }
     }
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = ConfigUi(this)
-        original = WidgetConfigStore.load(this)
+        original = WidgetSettingsStore.load(this)
         originalNames = NameDayStore.load(this)
-        draft = savedInstanceState?.getSerializable("draft") as? WidgetConfig ?: original
+        draft = savedInstanceState?.getSerializable("draft") as? WidgetSettings ?: original
         names = savedInstanceState?.getString("names")?.let(NameDayStore::deserialize) ?: originalNames
-        selectedTab = savedInstanceState?.getInt("tab") ?: 0
-        editingDark = savedInstanceState?.getBoolean("editing_dark") ?: (draft.theme == WidgetTheme.DARK ||
-            (draft.theme == WidgetTheme.AUTO && resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES))
-        previewWidthCells = savedInstanceState?.getInt("preview_width_cells") ?: 3
-        previewHeightCells = savedInstanceState?.getInt("preview_height_cells") ?: 2
-        month = savedInstanceState?.getInt("month") ?: LocalDate.now().monthValue
-        pendingExport = savedInstanceState?.getString("export")
+        dark = when (draft.resolve()[SharedOptions.theme]) {
+            WidgetTheme.AUTO -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            else -> draft.resolve()[SharedOptions.theme] == WidgetTheme.DARK
+        }
+        savedInstanceState?.let {
+            screen = Screen.valueOf(it.getString("screen", screen.name))
+            parent = Screen.valueOf(it.getString("parent", parent.name))
+            element = it.getString("element", element)
+            expanded = it.getString("expanded")
+            dark = it.getBoolean("dark")
+            size = it.getInt("size")
+            month = it.getInt("month")
+            pendingExport = it.getString("export")
+        }
         appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         setResult(RESULT_CANCELED)
-        val root = ui.column()
-        root.setBackgroundColor(ui.color(android.R.attr.colorBackground))
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        controls = SettingControls(ui, { draft }, { dark }) { settings, structural ->
+            draft = settings
+            // Forcing a mode also previews it.
+            when (settings.resolve()[SharedOptions.theme]) {
+                WidgetTheme.LIGHT -> dark = false
+                WidgetTheme.DARK -> dark = true
+                WidgetTheme.AUTO -> Unit
+            }
+            renderPreview()
+            if (structural) if (screen == Screen.CANVAS) renderSheet() else render(keepScroll = true)
+        }
+        root = LinearLayout(this)
+        root.setBackgroundColor(ui.color(R.color.ui_ground))
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime() or
+                WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bars.left, 0, bars.right, bars.bottom)
+            applyTopInset()
             insets
         }
-        val heading = ui.column().apply { setPadding(ui.dp(20), ui.dp(12), ui.dp(20), 0) }
-        heading.addView(ui.text(getString(R.string.heading), 24f, true))
-        heading.addView(ui.text(getString(R.string.shared_settings), 12f))
-        root.addView(heading)
-        root.addView(TabLayout(this).apply {
-            listOf(getString(R.string.tab_appearance), getString(R.string.tab_name_days), getString(R.string.tab_settings)).forEach { addTab(newTab().setText(it)) }
-            getTabAt(selectedTab)?.select()
-            addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-                override fun onTabSelected(tab: TabLayout.Tab) { selectedTab = tab.position; renderPage() }
-                override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-                override fun onTabReselected(tab: TabLayout.Tab) = Unit
-            })
-        })
-        previewPanel = ui.column().apply { setPadding(ui.dp(16), ui.dp(4), ui.dp(16), 0) }
-        root.addView(previewPanel)
-        body = ui.column().apply { setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        val centered = android.widget.FrameLayout(this).apply {
-            addView(body, android.widget.FrameLayout.LayoutParams(
-                minOf(resources.displayMetrics.widthPixels - ui.dp(16), ui.dp(840)), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        }
-        root.addView(ui.scroll(centered), LinearLayout.LayoutParams(-1, 0, 1f))
-        val footer = ui.row().apply {
-            setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(4))
-            setBackgroundColor(ui.surface)
-        }
-        status = ui.text("", 12f)
-        ui.addWeighted(footer, status)
-        saveButton = ui.button(getString(R.string.save)) { save() }
-        footer.addView(saveButton)
-        root.addView(footer)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
         setContentView(root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (saving) return
-                if (!dirty()) finish()
-                else MaterialAlertDialogBuilder(this@WidgetConfigActivity)
-                    .setTitle(getString(R.string.unsaved_title))
-                    .setMessage(getString(R.string.save_before_exit))
-                    .setPositiveButton(getString(R.string.save)) { _, _ -> save() }
-                    .setNegativeButton(getString(R.string.discard)) { _, _ -> finish() }
-                    .setNeutralButton(getString(R.string.continue_editing), null).show()
-            }
+            override fun handleOnBackPressed() = back()
         })
-        renderPage()
+        render()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putSerializable("draft", draft)
         outState.putString("names", NameDayStore.serialize(names))
-        outState.putInt("tab", selectedTab)
-        outState.putBoolean("editing_dark", editingDark)
-        outState.putInt("preview_width_cells", previewWidthCells)
-        outState.putInt("preview_height_cells", previewHeightCells)
+        outState.putString("screen", screen.name)
+        outState.putString("parent", parent.name)
+        outState.putString("element", element)
+        outState.putString("expanded", expanded)
+        outState.putBoolean("dark", dark)
+        outState.putInt("size", size)
         outState.putInt("month", month)
         outState.putString("export", pendingExport)
         super.onSaveInstanceState(outState)
     }
+
+    private val wide get() = resources.configuration.screenWidthDp >= 600
+
+    /** On phones the wallpaper of the canvas reaches behind the status bar. */
+    private fun applyTopInset() {
+        val behind = !wide && screen == Screen.CANVAS
+        root.setPadding(root.paddingLeft, if (behind) 0 else bars.top, root.paddingRight, root.paddingBottom)
+        stage?.let {
+            it.setPadding(0, if (behind) bars.top else 0, 0, 0)
+            if (!wide) it.layoutParams = it.layoutParams.apply { height = ui.dp(stageHeight()) + bars.top }
+        }
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, root).isAppearanceLightStatusBars = !behind && !night
+    }
+    private fun stageHeight() = (resources.configuration.screenHeightDp * .4f).toInt().coerceIn(250, 360)
+
+    private var paused = false
+    override fun onPause() { super.onPause(); paused = true }
     override fun onResume() {
         super.onResume()
-        if (::body.isInitialized && selectedTab == 2) renderPage()
+        // Permissions may have changed in the system settings.
+        if (paused && screen != Screen.NAMES) if (screen == Screen.CANVAS) renderSheet() else render(keepScroll = true)
+        paused = false
     }
+
     override fun onDestroy() {
         worker.shutdown()
         super.onDestroy()
     }
+
     private fun dirty() = draft != original || names != originalNames
-    private fun updateStatus() {
-        status.text = if (dirty()) getString(R.string.unsaved) else getString(R.string.all_saved)
+
+    private fun back() {
+        when {
+            saving -> Unit
+            screen == Screen.NAMES -> show(parent)
+            screen == Screen.ALL -> show(Screen.CANVAS)
+            !dirty() -> finish()
+            else -> MaterialAlertDialogBuilder(this).setTitle(R.string.unsaved_title).setMessage(R.string.save_before_exit)
+                .setPositiveButton(R.string.save) { _, _ -> save() }
+                .setNegativeButton(R.string.discard) { _, _ -> finish() }
+                .setNeutralButton(R.string.continue_editing, null).show()
+        }
     }
-    private fun change(config: WidgetConfig) {
-        draft = config
-        updateStatus()
-        renderPreview()
+
+    private fun show(target: Screen) {
+        if (target == Screen.NAMES) parent = screen
+        screen = target
+        render()
     }
-    private fun renderPage() {
-        body.removeAllViews()
-        previewPanel.removeAllViews()
-        previewPanel.visibility = if (selectedTab == 0) View.VISIBLE else View.GONE
-        preview = null
-        previewDimensions = null
-        adapter = null
-        when (selectedTab) {
-            0 -> appearancePage()
-            1 -> nameDaysPage()
-            2 -> settingsPage()
+
+    // region Screens
+
+    /** On wide windows the preview stays visible next to every screen; on phones only above the canvas controls. */
+    private fun render(keepScroll: Boolean = false) {
+        val offset = if (keepScroll) sheetScroll?.scrollY ?: 0 else 0
+        root.removeAllViews()
+        stage = null
+        previewArea = null
+        sheet = null
+        sheetScroll = null
+        root.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        if (wide || screen == Screen.CANVAS) {
+            stage = createStage().also {
+                root.addView(it, if (wide) LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)
+                    else LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(stageHeight())))
+            }
         }
-        updateStatus()
+        val panel = ui.column()
+        root.addView(panel, when {
+            wide -> LinearLayout.LayoutParams(ui.dp((resources.configuration.screenWidthDp * .5f).toInt().coerceAtMost(440)), MATCH_PARENT)
+            else -> LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)
+        })
+        when (screen) {
+            Screen.CANVAS -> canvas(panel)
+            Screen.ALL -> allSettings(panel)
+            Screen.NAMES -> nameDays(panel)
+        }
+        applyTopInset()
+        if (offset > 0) sheetScroll?.let { it.post { it.scrollTo(0, offset) } }
     }
-    private fun appearancePage() {
-        val previewHeading = ui.row()
-        ui.addWeighted(previewHeading, ui.text(getString(R.string.preview_title), 18f, true))
-        previewPanel.addView(previewHeading)
-        previewPanel.addView(ui.text(getString(R.string.preview_hint), 12f))
-        previewPanel.addView(ui.text(getString(R.string.preview_size_hint), 12f))
-        previewDimensions = ui.text("").also(previewPanel::addView)
-        ui.slider(previewPanel, getString(R.string.preview_width), previewWidthCells, 1, 6) {
-            previewWidthCells = it
-            renderPreview()
-        }
-        ui.slider(previewPanel, getString(R.string.preview_height), previewHeightCells, 1, 4) {
-            previewHeightCells = it
-            renderPreview()
-        }
-        val backdrop = ui.card()
-        preview = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
-        backdrop.addView(preview)
-        previewPanel.addView(backdrop)
-        layoutSettings()
-        val colors = ui.card()
-        ui.choice(colors, getString(R.string.theme), listOf(getString(R.string.mode_auto),
-            getString(R.string.mode_light), getString(R.string.mode_dark)), draft.theme.ordinal) {
-            change(draft.copy(theme = WidgetTheme.entries[it]))
-        }
-        ui.choice(colors, getString(R.string.palette), listOf(getString(R.string.mode_light),
-            getString(R.string.mode_dark)), if (editingDark) 1 else 0) {
-            editingDark = it == 1; renderPreview()
-        }
-        colors.addView(ui.button(getString(R.string.background_button)) {
-            ui.pickColor(getString(R.string.widget_background), draft.background(editingDark), true) {
-                change(if (editingDark) draft.copy(darkBackgroundColor = it) else draft.copy(backgroundColor = it))
-            }
-        })
-        colors.addView(ui.text(getString(R.string.all_color_hint), 12f))
-        colors.addView(ui.button(getString(R.string.all_text_color)) {
-            ui.pickColor(getString(R.string.all_text_color), draft.appearance(SectionType.DATE, editingDark).color) {
-                change(draft.withTextColor(it, editingDark))
-                adapter?.let { it.notifyItemRangeChanged(0, it.itemCount) }
-            }
-        })
-        body.addView(colors)
-        body.addView(ui.button(getString(R.string.reset_typography_labels)) {
-            change(draft.withDefaultTypographyAndLabels())
-            adapter?.let { it.notifyItemRangeChanged(0, it.itemCount) }
-        })
-        body.addView(ui.text(getString(R.string.sections), 22f, true))
-        body.addView(ui.text(getString(R.string.sections_hint), 13f))
-        val sectionAdapter = SectionAdapter(ui, { draft }, ::change, ::editAppearance)
-        adapter = sectionAdapter
-        val list = SectionListView(this).apply { adapter = sectionAdapter }
-        sectionAdapter.touchHelper.attachToRecyclerView(list)
-        body.addView(list, LinearLayout.LayoutParams(-1, -2))
-        renderPreview()
+
+    private fun header(title: String) = ui.row(4).apply {
+        setPadding(ui.dp(8), ui.dp(10), ui.dp(16), ui.dp(8))
+        addView(ui.iconButton(R.drawable.ic_back, ui.string(R.string.back), null) { back() })
+        addView(ui.heading(title), ui.weighted())
+        // On wide windows the preview next to the screen has the same button.
+        if (!wide) addView(ui.primary(ui.string(R.string.save)) { save() })
     }
-    private fun renderPreview() {
-        val container = preview ?: return
-        container.removeAllViews()
-        (container.parent as? LinearLayout)?.background = ui.rounded(
-            if (editingDark) Color.rgb(30, 41, 59) else Color.rgb(203, 213, 225))
-        val today = LocalDate.now()
-        val key = java.time.MonthDay.from(today).toString().removePrefix("--")
-        val rawSamples = mapOf(
-            SectionType.DATE to WidgetFormatting.date(this, draft, today),
-            SectionType.NAME_DAY to (names[key] ?: getString(R.string.no_name_day)),
-            SectionType.BIRTHDAYS to listOf(
-                today.plusDays(1) to getString(R.string.sample_birthday_name_one),
-                today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-                    .plusWeeks(1).plusDays(1) to getString(R.string.sample_birthday_name_two)
-            ).joinToString("\n") { (date, name) ->
-                getString(R.string.birthday_line,
-                    WidgetDataProvider.birthdayDateLabel(this, today, date, draft.birthdayDateStyle), name)
-            },
-            SectionType.EVENTS to getString(R.string.sample_events)
-        )
-        val samples = rawSamples.mapValues { (section, text) -> WidgetFormatting.decorate(this, draft, section, text) }
-        val width = previewWidthCells * PREVIEW_CELL_DP
-        val height = previewHeightCells * PREVIEW_CELL_DP
-        previewDimensions?.text = getString(R.string.preview_dimensions,
-            previewWidthCells, previewHeightCells, width, height)
-        val previewConfig = draft.copy(theme = if (editingDark) WidgetTheme.DARK else WidgetTheme.LIGHT)
-        val widget = WidgetUpdater.createViews(this, previewConfig, samples, width, height).apply(this, container)
-        val heightLimit = (resources.configuration.screenHeightDp / 3).coerceAtLeast(PREVIEW_CELL_DP)
-        val frame = ScaledPreviewLayout(this, width, height, heightLimit).apply {
-            addView(widget)
-            foreground = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                setStroke(ui.dp(1), if (editingDark) Color.LTGRAY else Color.DKGRAY)
-            }
-        }
-        container.addView(frame, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        if (draft.visibility.values.none { it }) container.addView(ui.text(getString(R.string.enable_section)))
-    }
-    private fun editAppearance(section: SectionType) {
-        var appearance = draft.appearance(section)
-        var affixes = draft.sectionTexts[section] ?: SectionText()
-        var birthdayDateStyle = draft.birthdayDateStyle
-        val content = ui.column().apply { setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(12)) }
-        val sample = ui.text("").apply { setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12)) }
-        val prefix = ui.field(getString(R.string.prefix), affixes.prefix.orEmpty())
-        val suffix = ui.field(getString(R.string.suffix), affixes.suffix)
-        val dateFormat = ui.field(getString(R.string.date_format), draft.datePattern)
-        fun refresh() {
-            val temp = draft.copy(sectionTexts = draft.sectionTexts + (section to affixes), datePattern = dateFormat.text.toString())
-            val now = LocalDate.now()
-            val raw = when (section) {
-                SectionType.DATE -> WidgetFormatting.date(this, temp, now)
-                SectionType.BIRTHDAYS -> getString(R.string.birthday_line,
-                    WidgetDataProvider.birthdayDateLabel(this, now, now.plusDays(1), birthdayDateStyle),
-                    getString(R.string.sample_birthday_name_one))
-                else -> getString(R.string.font_sample)
-            }
-            sample.text = WidgetText.styled(WidgetFormatting.decorate(this, temp, section, raw),
-                if (editingDark) appearance.copy(color = appearance.darkColor) else appearance, resources.configuration.fontScale)
-            sample.setBackgroundColor(androidx.core.graphics.ColorUtils.compositeColors(draft.background(editingDark), Color.LTGRAY))
-        }
-        refresh()
-        content.addView(sample)
-        if (section == SectionType.BIRTHDAYS) {
-            ui.choice(content, getString(R.string.birthday_date_style),
-                listOf(getString(R.string.birthday_date_style_date),
-                    getString(R.string.birthday_date_style_relative)), birthdayDateStyle.ordinal) {
-                birthdayDateStyle = BirthdayDateStyle.entries[it]
-                refresh()
-            }
-        }
-        ui.choice(content, getString(R.string.palette), listOf(getString(R.string.mode_light), getString(R.string.mode_dark)),
-            if (editingDark) 1 else 0) { editingDark = it == 1; refresh(); renderPreview() }
-        ui.choice(content, getString(R.string.font_family), fontLabels(this), fontFamilies.indexOf(appearance.family).coerceAtLeast(0)) {
-            appearance = appearance.copy(family = fontFamilies[it]); refresh()
-        }
-        ui.choice(content, getString(R.string.font_style), listOf(getString(R.string.style_normal), getString(R.string.style_bold),
-            getString(R.string.style_italic), getString(R.string.style_bold_italic)), appearance.style) {
-            appearance = appearance.copy(style = it); refresh()
-        }
-        ui.slider(content, getString(R.string.font_size), appearance.sizeSp, 10, 40) {
-            appearance = appearance.copy(sizeSp = it); refresh()
-        }
-        content.addView(ui.button(getString(R.string.select_text_color)) {
-            ui.pickColor(getString(R.string.text_color), if (editingDark) appearance.darkColor else appearance.color) {
-                appearance = if (editingDark) appearance.copy(darkColor = it) else appearance.copy(color = it)
-                refresh()
-            }
+
+    private fun createStage(): View = ui.column().apply {
+        background = WallpaperDrawable()
+        val white = 0xFFFFFFFF.toInt()
+        val ink = 0xFF1B1C1F.toInt()
+        addView(ui.row(8).apply {
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(6))
+            addView(ui.iconButton(R.drawable.ic_close, ui.string(R.string.close), white, ink) {
+                // Leaves the configuration, whichever screen is open next to the preview.
+                screen = Screen.CANVAS
+                back()
+                if (!isFinishing) render()
+            })
+            addView(ui.heading(ui.string(R.string.config_heading), 18f).apply { setTextColor(white) }, ui.weighted())
+            addView(ui.iconButton(R.drawable.ic_settings, ui.string(R.string.all_settings), white, ink) { show(Screen.ALL) })
+            addView(ui.primary(ui.string(R.string.save)) { save() })
         })
-        content.addView(ui.text(getString(R.string.affix_hint), 12f))
-        content.addView(ui.text(getString(R.string.prefix), bold = true))
-        content.addView(prefix)
-        prefix.doAfterTextChanged { affixes = affixes.copy(prefix = it.toString()); refresh() }
-        content.addView(ui.button(getString(R.string.reset_prefix)) {
-            prefix.setText("")
-            affixes = affixes.copy(prefix = null)
-            refresh()
-        })
-        content.addView(ui.text(getString(R.string.suffix), bold = true))
-        content.addView(suffix)
-        suffix.doAfterTextChanged { affixes = affixes.copy(suffix = it.toString()); refresh() }
-        if (section == SectionType.DATE) {
-            content.addView(ui.text(getString(R.string.date_format), bold = true))
-            content.addView(ui.text(getString(R.string.date_format_hint), 12f))
-            content.addView(dateFormat)
-            dateFormat.doAfterTextChanged {
-                dateFormat.error = if (DatePatterns.valid(it.toString())) null else getString(R.string.invalid_date_format)
-                refresh()
+        previewArea = FrameLayout(context).also {
+            it.setPadding(ui.dp(12), 0, ui.dp(12), 0)
+            addView(it, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            // The space left for the widget is only known after layout.
+            it.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+                if (r - l != or - ol || b - t != ob - ot) it.post(::renderPreview)
             }
         }
-        val dialog = MaterialAlertDialogBuilder(this).setTitle(section.label(this)).setView(ui.scroll(content))
-            .setNegativeButton(getString(R.string.cancel), null)
-            .setPositiveButton(getString(R.string.apply), null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(-1).setOnClickListener {
-                if (section == SectionType.DATE && !DatePatterns.valid(dateFormat.text.toString())) {
-                    dateFormat.error = getString(R.string.invalid_date_format)
-                } else {
-                    change(draft.copy(appearances = draft.appearances + (section to appearance),
-                        sectionTexts = draft.sectionTexts + (section to affixes),
-                        datePattern = if (section == SectionType.DATE) dateFormat.text.toString() else draft.datePattern,
-                        birthdayDateStyle = birthdayDateStyle))
-                    adapter?.let { it.notifyItemChanged(draft.sectionOrder.indexOf(section)) }
-                    dialog.dismiss()
-                }
-            }
-        }
-        dialog.setOnDismissListener { renderPage() }
-        dialog.show()
-    }
-    private fun layoutSettings() {
-        val card = ui.card()
-        card.addView(ui.text(getString(R.string.layout_title), 20f, true))
-        card.addView(ui.text(getString(R.string.layout_hint), 13f))
-        val modeSettings = ui.column()
-        fun renderModeSettings(mode: LayoutMode) {
-            modeSettings.removeAllViews()
-            when (mode) {
-                LayoutMode.AUTO -> ui.slider(modeSettings, getString(R.string.min_panel_width),
-                    draft.minPanelWidthDp, 40, 240) { change(draft.copy(minPanelWidthDp = it)) }
-                LayoutMode.GRID -> ui.slider(modeSettings, getString(R.string.columns),
-                    draft.columns, 1, 4) { change(draft.copy(columns = it)) }
-                else -> Unit
-            }
-        }
-        ui.choice(card, getString(R.string.layout_mode), listOf(getString(R.string.mode_auto),
-            getString(R.string.layout_vertical), getString(R.string.layout_horizontal), getString(R.string.layout_grid)),
-            draft.layoutMode.ordinal) {
-            val mode = LayoutMode.entries[it]
-            change(draft.copy(layoutMode = mode))
-            renderModeSettings(mode)
-        }
-        card.addView(modeSettings)
-        renderModeSettings(draft.layoutMode)
-        ui.slider(card, getString(R.string.margin_left), draft.marginLeftDp, 0, 48) { change(draft.copy(marginLeftDp = it)) }
-        ui.slider(card, getString(R.string.margin_top), draft.marginTopDp, 0, 48) { change(draft.copy(marginTopDp = it)) }
-        ui.slider(card, getString(R.string.margin_right), draft.marginRightDp, 0, 48) { change(draft.copy(marginRightDp = it)) }
-        ui.slider(card, getString(R.string.margin_bottom), draft.marginBottomDp, 0, 48) { change(draft.copy(marginBottomDp = it)) }
-        ui.slider(card, getString(R.string.section_gap), draft.sectionGapDp, 0, 32) { change(draft.copy(sectionGapDp = it)) }
-        body.addView(card)
-    }
-    private fun nameDaysPage() {
-        val calendar = NameDayCalendar(ui, month, { names }, {
-            names = it
-            updateStatus()
-        }, { month = it })
-        body.addView(calendar.view)
-        val actions = ui.card()
-        actions.addView(ui.text(getString(R.string.backup_title), 18f, true))
-        actions.addView(ui.text(getString(R.string.backup_hint), 13f))
-        val row = ui.row()
-        ui.addWeighted(row, ui.button(getString(R.string.import_action)) {
-            try { importLauncher.launch(arrayOf("text/*", "application/octet-stream")) }
-            catch (_: ActivityNotFoundException) { errorDialog(getString(R.string.no_file_picker)) }
-        })
-        ui.addWeighted(row, ui.button(getString(R.string.export_action)) {
-            pendingExport = NameDayStore.serialize(names)
-            try { exportLauncher.launch("name-days-${LocalDate.now()}.txt") }
-            catch (_: ActivityNotFoundException) { pendingExport = null; errorDialog(getString(R.string.no_file_picker)) }
-        })
-        actions.addView(row)
-        actions.addView(ui.button(getString(R.string.restore_calendar)) {
-            MaterialAlertDialogBuilder(this).setTitle(getString(R.string.restore_title))
-                .setMessage(getString(R.string.restore_message))
-                .setNegativeButton(getString(R.string.cancel), null).setPositiveButton(getString(R.string.restore)) { _, _ ->
-                    names = NameDayProvider.defaultNames
-                    calendar.render()
-                    updateStatus()
-                }.show()
-        })
-        body.addView(actions)
-    }
-    private fun settingsPage() {
-        val horizons = ui.card()
-        horizons.addView(ui.text(getString(R.string.lookahead_title), 20f, true))
-        ui.slider(horizons, getString(R.string.birthday_days), draft.birthdayDaysAhead, 1, 30) {
-            change(draft.copy(birthdayDaysAhead = it))
-        }
-        ui.slider(horizons, getString(R.string.event_days), draft.eventDaysAhead, 1, 30) {
-            change(draft.copy(eventDaysAhead = it))
-        }
-        body.addView(horizons)
-        val permissions = ui.card()
-        permissions.addView(ui.text(getString(R.string.permissions_title), 20f, true))
-        listOf(getString(R.string.contacts_permission) to Manifest.permission.READ_CONTACTS,
-            getString(R.string.calendar_permission) to Manifest.permission.READ_CALENDAR).forEach { (label, permission) ->
-            val granted = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
-            permissions.addView(ui.text(getString(R.string.permission_status, label,
-                getString(if (granted) R.string.granted else R.string.not_granted))))
-            if (!granted) permissions.addView(ui.button(getString(R.string.grant_access)) {
-                permissionLauncher.launch(arrayOf(permission))
+        val chips = ui.row(6)
+        SIZES.forEachIndexed { index, (columns, rows) ->
+            val chosen = index == size
+            chips.addView(ui.button(ui.string(R.string.preview_cells, columns, rows)) {
+                size = index
+                render(keepScroll = true)
+            }.apply {
+                background = ui.rounded(if (chosen) ink else white, 24)
+                setTextColor(if (chosen) white else ink)
+                isSelected = chosen
+                setPadding(ui.dp(13), 0, ui.dp(13), 0)
+                minWidth = 0
+                minimumWidth = 0
             })
         }
-        permissions.addView(ui.button(getString(R.string.system_permissions)) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        })
-        body.addView(permissions)
-        val help = ui.card()
-        help.addView(ui.text(getString(R.string.home_title), 20f, true))
-        help.addView(ui.text(getString(R.string.home_instructions)))
-        help.addView(ui.text(getString(R.string.resize_instructions)))
-        body.addView(help)
-        body.addView(ui.button(getString(R.string.discard_changes)) {
-            MaterialAlertDialogBuilder(this).setTitle(getString(R.string.discard_title))
-                .setNegativeButton(getString(R.string.cancel), null).setPositiveButton(getString(R.string.discard)) { _, _ ->
-                    draft = original
-                    names = originalNames
-                    renderPage()
-                }.show()
+        addView(ui.row(8).apply {
+            setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(if (wide) 16 else 34))
+            addView(ui.sideways(chips), ui.weighted())
+            addView(ui.iconButton(R.drawable.ic_moon, ui.string(R.string.preview_dark), if (dark) ink else white, if (dark) white else ink) {
+                dark = !dark
+                render(keepScroll = true)
+            }.apply { isSelected = dark })
         })
     }
 
-    private companion object {
-        const val PREVIEW_CELL_DP = 80
+    private fun renderPreview() {
+        val area = previewArea ?: return
+        if (area.height == 0) return
+        val (columns, rows) = SIZES[size]
+        val width = columns * CELL_WIDTH - CELL_GAP
+        val height = rows * CELL_HEIGHT - CELL_GAP
+        area.removeAllViews()
+        val widget = WidgetPreview(this, draft, WidgetDataLoader.sample(this, names), width, height, dark, element) { select(it) }
+        area.addView(ScaledPreviewLayout(this, width, height, (area.height / resources.displayMetrics.density).toInt()).apply { addView(widget) },
+            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
+
+    private fun select(id: String) {
+        element = id
+        if (screen == Screen.CANVAS) {
+            renderPreview()
+            render()
+        } else show(Screen.CANVAS)
+    }
+
+    private fun canvas(panel: LinearLayout) {
+        val elements = draft.style.elements
+        if (elements.none { it.id == element }) element = Elements.STYLE
+        val tabs = ui.row()
+        elements.forEach { spec ->
+            val chosen = spec.id == element
+            tabs.addView(ui.column().apply {
+                ui.pressable(this)
+                isSelected = chosen
+                isFocusable = true
+                contentDescription = ui.string(spec.label)
+                addView(ui.text(ui.string(spec.tab), 14f, chosen, if (chosen) R.color.ui_accent else R.color.ui_sub).apply {
+                    gravity = Gravity.CENTER
+                    minHeight = ui.dp(45)
+                    maxLines = 1
+                }, MATCH_PARENT, WRAP_CONTENT)
+                // Unlike a plain View, an empty FrameLayout does not claim all the available width.
+                addView(FrameLayout(context).apply { if (chosen) background = ui.rounded(ui.color(R.color.ui_accent), 2) }, MATCH_PARENT, ui.dp(3))
+                setPadding(ui.dp(7), 0, ui.dp(7), 0)
+                setOnClickListener { select(spec.id) }
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1f))
+        }
+        val sheetPanel = ui.column().apply {
+            if (!wide) background = ui.rounded(ui.color(R.color.ui_ground), 24)
+            addView(ui.sideways(tabs).apply { isFillViewport = true; setPadding(ui.dp(6), ui.dp(6), ui.dp(6), 0) }, MATCH_PARENT, WRAP_CONTENT)
+            addView(line())
+            sheet = ui.page(8).apply { setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(24)) }
+            sheetScroll = ui.scroll(requireNotNull(sheet))
+            addView(sheetScroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        // The rounded sheet covers the lower edge of the wallpaper.
+        panel.addView(sheetPanel, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        if (!wide) {
+            (panel.layoutParams as LinearLayout.LayoutParams).topMargin = -ui.dp(24)
+            panel.translationZ = 1f
+        }
+        renderSheet()
+    }
+
+    private fun line() = View(this).apply {
+        setBackgroundColor(ui.color(R.color.ui_line))
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(1))
+    }
+
+    private fun renderSheet() {
+        val body = sheet ?: return
+        val spec = draft.style.elements.first { it.id == element }
+        body.removeAllViews()
+        if (element == Elements.STYLE) body.addView(styles())
+        else body.addView(ui.row().apply {
+            minimumHeight = ui.dp(48)
+            addView(ui.heading(ui.string(spec.label)), ui.weighted())
+            controls.toggle(spec)?.let(::addView)
+        })
+        permissionRow(spec)?.let(body::addView)
+        controls.add(body, spec, advanced = false)
+        if (element == Elements.STYLE) resetButton()?.let(body::addView)
+        if (element == Elements.NAME_DAY) body.addView(ui.button(ui.string(R.string.edit_name_days)) { show(Screen.NAMES) })
+    }
+
+    private fun styles(): View {
+        val row = ui.row(12)
+        val data = WidgetDataLoader.sample(this, names)
+        WidgetStyles.all.forEach { style ->
+            val chosen = style == draft.style
+            val name = ui.string(style.label)
+            val state = ui.string(if (draft.modified(style)) R.string.style_modified else R.string.style_original)
+            row.addView(ui.column(2).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                ui.pressable(this, 18)
+                isSelected = chosen
+                isFocusable = true
+                contentDescription = "$name, $state"
+                setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3))
+                addView(FrameLayout(context).apply {
+                    background = ui.rounded(ui.color(R.color.ui_accent), 17).takeIf { chosen }
+                    setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3))
+                    addView(FrameLayout(context).apply {
+                        background = ui.rounded(0xFF6A4577.toInt(), 14)
+                        val preview = WidgetPreview(context, draft.copy(styleId = style.id), data, 340, 160, dark)
+                        addView(ScaledPreviewLayout(context, 340, 160, 48).apply { addView(preview) },
+                            FrameLayout.LayoutParams(ui.dp(102), WRAP_CONTENT, Gravity.CENTER))
+                    }, ui.dp(112), ui.dp(66))
+                })
+                addView(ui.text(name, 14f, chosen, if (chosen) R.color.ui_accent else R.color.ui_ink))
+                addView(ui.text(state, 13f, tint = R.color.ui_sub))
+                setOnClickListener { choose(style) }
+            })
+        }
+        return ui.sideways(row).apply {
+            clipToPadding = false
+            setPadding(ui.dp(20), 0, ui.dp(20), 0)
+            // The gallery reaches the edges of the screen, which shows that it can be scrolled.
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(-ui.dp(20), 0, -ui.dp(20), 0) }
+            post {
+                val chosen = row.getChildAt(WidgetStyles.all.indexOf(draft.style)) ?: return@post
+                scrollTo(chosen.left - (width - chosen.width) / 2, 0)
+            }
+        }
+    }
+
+    private fun choose(style: WidgetStyle) {
+        draft = draft.copy(styleId = style.id)
+        render(keepScroll = screen == Screen.ALL)
+    }
+
+    private fun resetButton(): View? = if (!draft.modified(draft.style)) null else ui.button(ui.string(R.string.reset_style)) {
+        MaterialAlertDialogBuilder(this).setTitle(R.string.reset_style).setMessage(R.string.reset_style_message)
+            .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.restore) { _, _ ->
+                draft = draft.reset(draft.style)
+                render()
+            }.show()
+    }
+
+    /** Offers the permission right where its content is configured. */
+    private fun permissionRow(spec: ElementSpec): View? {
+        val source = spec.source ?: return null
+        val permission = source.permission ?: return null
+        if (source.permitted(this)) return null
+        return ui.row(8).apply {
+            background = ui.rounded(ui.color(R.color.ui_tint), 14)
+            setPadding(ui.dp(14), ui.dp(6), ui.dp(6), ui.dp(6))
+            addView(ui.text(ui.string(R.string.access_missing), 15f), ui.weighted())
+            addView(ui.primary(ui.string(R.string.grant_access)) { permissionLauncher.launch(permission) })
+        }
+    }
+
+    private fun allSettings(panel: LinearLayout) {
+        panel.addView(header(ui.string(R.string.all_settings)))
+        panel.addView(line())
+        val list = ui.page().apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(28)) }
+        fun group(label: Int) = list.addView(ui.text(ui.string(label), 14f, true, R.color.ui_accent).apply {
+            setPadding(0, ui.dp(14), 0, ui.dp(4))
+            ViewCompat.setAccessibilityHeading(this, true)
+        })
+        group(R.string.group_look)
+        draft.style.elements.forEach { spec ->
+            val open = expanded == spec.id
+            val summary = if (spec.id == Elements.STYLE) ui.string(draft.style.label) else controls.summary(spec)
+            list.addView(ui.row(8).apply {
+                addView(entry(ui.string(spec.label), summary, if (open) R.drawable.ic_up else R.drawable.ic_expand) {
+                    expanded = if (open) null else spec.id
+                    render(keepScroll = true)
+                }, ui.weighted())
+                controls.toggle(spec)?.let(::addView)
+            })
+            if (open) {
+                list.addView(ui.page(8).apply {
+                    setPadding(0, ui.dp(4), 0, ui.dp(16))
+                    if (spec.id == Elements.STYLE) addView(styles())
+                    permissionRow(spec)?.let(::addView)
+                    controls.add(this, spec, advanced = true)
+                    if (spec.id == Elements.STYLE) resetButton()?.let(::addView)
+                })
+            }
+            list.addView(line())
+        }
+        group(R.string.group_data)
+        list.addView(entry(ui.string(R.string.name_days), ui.string(R.string.name_days_hint), R.drawable.ic_next) { show(Screen.NAMES) })
+        draft.style.elements.filter { it.source?.permission != null }.forEach { spec ->
+            val source = requireNotNull(spec.source)
+            val allowed = source.permitted(this)
+            list.addView(ui.row(8).apply {
+                minimumHeight = ui.dp(60)
+                addView(ui.column().apply {
+                    addView(ui.text(ui.string(if (spec.id == Elements.BIRTHDAYS) R.string.contacts else R.string.calendar), bold = true))
+                    addView(ui.text(ui.string(if (allowed) R.string.access_granted else R.string.access_missing), 14f,
+                        tint = if (allowed) R.color.ui_sub else R.color.ui_warning))
+                }, ui.weighted())
+                if (!allowed) addView(ui.button(ui.string(R.string.grant_access)) {
+                    permissionLauncher.launch(requireNotNull(source.permission))
+                })
+            })
+        }
+        group(R.string.home_title)
+        list.addView(ui.caption(ui.string(R.string.home_instructions)))
+        list.addView(ui.caption(ui.string(R.string.resize_instructions)).apply { setPadding(0, ui.dp(8), 0, ui.dp(16)) })
+        if (dirty()) list.addView(ui.button(ui.string(R.string.discard_changes)) {
+            MaterialAlertDialogBuilder(this).setTitle(R.string.discard_title).setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.discard) { _, _ ->
+                    draft = original
+                    names = originalNames
+                    render()
+                }.show()
+        })
+        sheetScroll = ui.scroll(list)
+        panel.addView(sheetScroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+    }
+
+    private fun entry(title: String, detail: String, icon: Int, action: () -> Unit) = ui.row(12).apply {
+        minimumHeight = ui.dp(64)
+        ui.pressable(this)
+        isFocusable = true
+        addView(ui.column().apply {
+            addView(ui.text(title, bold = true))
+            addView(ui.caption(detail))
+        }, ui.weighted())
+        addView(ui.icon(icon, 20))
+        setOnClickListener { action() }
+    }
+
+    private fun nameDays(panel: LinearLayout) {
+        panel.addView(header(ui.string(R.string.name_days)))
+        val calendar = NameDayCalendar(ui, month, { names }, {
+            names = it
+            renderPreview()
+        }, { month = it })
+        panel.addView(calendar.view, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        panel.addView(line())
+        panel.addView(ui.row(8).apply {
+            setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(12))
+            fun action(label: Int, run: () -> Unit) = addView(ui.button(ui.string(label), action = run).apply {
+                setPadding(ui.dp(4), 0, ui.dp(4), 0)
+            }, ui.weighted())
+            action(R.string.import_action) {
+                try { importLauncher.launch(arrayOf("text/*", "application/octet-stream")) }
+                catch (_: ActivityNotFoundException) { errorDialog(getString(R.string.no_file_picker)) }
+            }
+            action(R.string.export_action) {
+                pendingExport = NameDayStore.serialize(names)
+                try { exportLauncher.launch("name-days-${LocalDate.now()}.txt") }
+                catch (_: ActivityNotFoundException) { pendingExport = null; errorDialog(getString(R.string.no_file_picker)) }
+            }
+            action(R.string.restore) {
+                MaterialAlertDialogBuilder(this@WidgetConfigActivity).setTitle(R.string.restore_title).setMessage(R.string.restore_message)
+                    .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.restore) { _, _ ->
+                        names = NameDayProvider.defaultNames
+                        calendar.render()
+                        renderPreview()
+                    }.show()
+            }
+        })
+    }
+
+    // endregion
+
     private fun importNames(uri: Uri) {
         backgroundTask({
             val raw = contentResolver.openInputStream(uri)?.use { stream ->
@@ -485,59 +566,58 @@ class WidgetConfigActivity : AppCompatActivity() {
                     if (total > 1_048_576) throw UiMessageException(R.string.file_too_large)
                     output.write(buffer, 0, count)
                 }
-                val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                decoder.decode(java.nio.ByteBuffer.wrap(output.toByteArray())).toString()
+                val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                decoder.decode(ByteBuffer.wrap(output.toByteArray())).toString()
             } ?: throw UiMessageException(R.string.file_read_error)
             NameDayStore.importFile(raw)
         }) { imported ->
             MaterialAlertDialogBuilder(this).setTitle(resources.getQuantityString(R.plurals.import_count, imported.size, imported.size))
-                .setMessage(getString(R.string.import_message))
-                .setNegativeButton(getString(R.string.cancel), null)
-                .setNeutralButton(getString(R.string.replace_all)) { _, _ -> names = imported; renderPage() }
-                .setPositiveButton(getString(R.string.merge)) { _, _ -> names = names + imported; renderPage() }.show()
+                .setMessage(R.string.import_message)
+                .setNegativeButton(R.string.cancel, null)
+                .setNeutralButton(R.string.replace_all) { _, _ -> names = imported; render() }
+                .setPositiveButton(R.string.merge) { _, _ -> names = names + imported; render() }.show()
         }
     }
+
     private fun save() {
         if (saving) return
-        if (draft.visibility.values.none { it }) {
-            errorDialog(getString(R.string.enable_section_save))
+        val values = draft.resolve()
+        if (draft.style.elements.mapNotNull { it.toggle }.none { values[it] }) {
+            errorDialog(getString(R.string.enable_element))
             return
         }
-        saveButton.isEnabled = false
         saving = true
-        window.setFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-        status.text = getString(R.string.saving)
-        val config = draft
+        window.setFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        val settings = draft
         val savedNames = names.toMap()
         backgroundTask({
-            WidgetConfigStore.save(this, config)
+            WidgetSettingsStore.save(this, settings)
             NameDayStore.save(this, savedNames)
             WidgetUpdater.refreshAll(this)
             if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 WidgetUpdater.refreshWidget(this, AppWidgetManager.getInstance(this), appWidgetId)
             }
         }) {
-            original = config
+            original = settings
             originalNames = savedNames
             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
-            notice(getString(R.string.saved_notice))
+            notice(R.string.saved_notice)
             finish()
         }
     }
+
     private fun <T> backgroundTask(work: () -> T, completed: (T) -> Unit) {
         worker.execute {
             val result = runCatching(work)
             runOnUiThread {
                 if (!isDestroyed && !isFinishing) {
-                    saveButton.isEnabled = true
                     saving = false
-                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
                     result.fold(completed) { error ->
                         errorDialog(when (error) {
                             is NameDayImportException -> error.displayMessage(this)
                             is UiMessageException -> getString(error.messageId)
-                            is java.nio.charset.CharacterCodingException -> getString(R.string.invalid_utf8)
+                            is CharacterCodingException -> getString(R.string.invalid_utf8)
                             else -> getString(R.string.operation_failed_message)
                         })
                     }
@@ -545,9 +625,18 @@ class WidgetConfigActivity : AppCompatActivity() {
             }
         }
     }
+
     private fun errorDialog(message: String) {
-        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.operation_failed)).setMessage(message)
-            .setPositiveButton(getString(R.string.ok), null).show()
+        MaterialAlertDialogBuilder(this).setTitle(R.string.operation_failed).setMessage(message)
+            .setPositiveButton(R.string.ok, null).show()
     }
-    private fun notice(message: String) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
+    private fun notice(message: Int) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
+
+    private companion object {
+        /** Columns and rows of the previewed launcher sizes. */
+        val SIZES = listOf(4 to 2, 4 to 3, 4 to 1, 2 to 2, 1 to 1)
+        const val CELL_WIDTH = 88
+        const val CELL_HEIGHT = 90
+        const val CELL_GAP = 12
+    }
 }

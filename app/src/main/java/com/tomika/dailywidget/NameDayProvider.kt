@@ -1,8 +1,5 @@
 package com.tomika.dailywidget
 
-import android.content.Context
-import java.time.LocalDate
-
 object NameDayProvider {
     // Adapted from Wikipedia's "Name days in Hungary" (revision 1372627499),
     // cross-checked against the verified Hungarian revision 29163865.
@@ -373,10 +370,4 @@ object NameDayProvider {
         "12-30" to "Dávid",
         "12-31" to "Szilveszter"
     )
-
-    fun getNameDay(context: Context, date: LocalDate): String {
-        val key = java.time.MonthDay.from(date).toString().removePrefix("--")
-        val names = NameDayStore.load(context)
-        return names[key] ?: context.getString(R.string.no_name_day)
-    }
 }

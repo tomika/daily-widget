@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ui_ground">#17181B</color>
+    <color name="ui_soft">#282A2F</color>
+    <color name="ui_line">#3A3C42</color>
+    <color name="ui_ink">#F1F1EE</color>
+    <color name="ui_sub">#B5B7BE</color>
+    <color name="ui_accent">#A9BBFF</color>
+    <color name="ui_on_accent">#0B1E5B</color>
+    <color name="ui_tint">#26315C</color>
+    <color name="ui_selected">#F1F1EE</color>
+    <color name="ui_on_selected">#17181B</color>
+    <color name="ui_warning">#FFB4A1</color>
+    <color name="today_fill">#C9252B</color>
+    <color name="today_ink">#FFFFFF</color>
+</resources>

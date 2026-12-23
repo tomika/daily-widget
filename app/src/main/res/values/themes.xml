@@ -1,22 +1,14 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <style name="Theme.DailyWidget" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">#3949AB</item>
-        <item name="colorPrimaryVariant">#303F9F</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-    </style>
-
-    <style name="WidgetText" />
-
-    <style name="WidgetText.Normal">
-        <item name="android:textStyle">normal</item>
-    </style>
-    <style name="WidgetText.Bold">
-        <item name="android:textStyle">bold</item>
-    </style>
-    <style name="WidgetText.Italic">
-        <item name="android:textStyle">italic</item>
-    </style>
-    <style name="WidgetText.BoldItalic">
-        <item name="android:textStyle">bold|italic</item>
+        <item name="colorPrimary">@color/ui_accent</item>
+        <item name="colorPrimaryVariant">@color/ui_accent</item>
+        <item name="colorOnPrimary">@color/ui_on_accent</item>
+        <item name="colorSecondary">@color/ui_accent</item>
+        <item name="colorOnSecondary">@color/ui_on_accent</item>
+        <item name="colorSurface">@color/ui_ground</item>
+        <item name="colorOnSurface">@color/ui_ink</item>
+        <item name="android:colorBackground">@color/ui_ground</item>
+        <item name="android:windowBackground">@color/ui_ground</item>
+        <item name="android:textColorPrimary">@color/ui_ink</item>
     </style>
 </resources>

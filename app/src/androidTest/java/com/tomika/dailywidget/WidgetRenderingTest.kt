@@ -1,76 +1,150 @@
 package com.tomika.dailywidget
 
-import android.graphics.Color
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Parcel
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.TypefaceSpan
-import android.widget.LinearLayout
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Assert.assertEquals
+import com.tomika.dailywidget.style.*
+import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
+import java.util.Locale
+import kotlin.math.roundToInt
 
 class WidgetRenderingTest {
-    @Test fun remoteViewsRetainSectionOrderAndIndividualStylesAfterParceling() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        val config = WidgetConfig(
-            visibility = SectionType.entries.associateWith { it != SectionType.EVENTS },
-            sectionOrder = listOf(SectionType.NAME_DAY, SectionType.BIRTHDAYS, SectionType.DATE, SectionType.EVENTS),
-            fontSizeSp = 16, fontStyle = 0, textColor = Color.BLACK,
-            backgroundColor = Color.WHITE, birthdayDaysAhead = 7, eventDaysAhead = 7, layoutMode = LayoutMode.VERTICAL,
-            appearances = mapOf(SectionType.NAME_DAY to SectionAppearance("serif", 28, 1, Color.BLUE),
-                SectionType.DATE to SectionAppearance("monospace", 12, 2, Color.RED))
-        )
-        val views = WidgetUpdater.createViews(context, config, SectionType.entries.associateWith { it.name })
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private fun context(language: String, dark: Boolean = false, fontScale: Float = 1f): Context =
+        instrumentation.targetContext.createConfigurationContext(
+            Configuration(instrumentation.targetContext.resources.configuration).apply {
+                setLocale(Locale.forLanguageTag(language))
+                this.fontScale = fontScale
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            })
+
+    private fun size(views: RemoteViews): Int = parcel(views) { it.dataSize() }
+    private fun parceled(views: RemoteViews): RemoteViews = parcel(views) {
+        it.setDataPosition(0)
+        RemoteViews.CREATOR.createFromParcel(it)
+    }
+    private fun <T> parcel(views: RemoteViews, use: (Parcel) -> T): T {
         val parcel = Parcel.obtain()
-        views.writeToParcel(parcel, 0)
-        parcel.setDataPosition(0)
-        val restored = RemoteViews.CREATOR.createFromParcel(parcel)
-        parcel.recycle()
+        try {
+            views.writeToParcel(parcel, 0)
+            return use(parcel)
+        } finally { parcel.recycle() }
+    }
+    private fun texts(view: View): List<TextView> = when (view) {
+        is TextView -> listOf(view)
+        is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+    private fun sample(context: Context) = WidgetDataLoader.sample(context, NameDayProvider.defaultNames)
+
+    /** Lays the parceled widget out the way a launcher does and returns its root. */
+    private fun host(context: Context, settings: WidgetSettings, width: Int, height: Int): View {
+        val density = context.resources.displayMetrics.density
+        val views = parceled(WidgetUpdater.createViews(context, settings, sample(context), width.toFloat(), height.toFloat()))
+        val root = views.apply(context, FrameLayout(context))
+        root.measure(View.MeasureSpec.makeMeasureSpec((width * density).roundToInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((height * density).roundToInt(), View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        return root
+    }
+
+    @Test fun everyStyleFitsItsTextsAtEverySize() {
+        val sizes = listOf(340 to 168, 340 to 258, 340 to 78, 164 to 168, 76 to 78)
         instrumentation.runOnMainSync {
-            val root = restored.apply(context, null).findViewById<LinearLayout>(R.id.widget_light)
-            assertEquals(2, root.childCount)
-            val pair = root.getChildAt(0).findViewById<TextView>(R.id.widget_text).text as Spanned
-            val first = pair.subSequence(0, 8) as Spanned
-            val last = pair.subSequence(pair.length - 4, pair.length) as Spanned
-            assertEquals("BIRTHDAYS", root.getChildAt(1).findViewById<TextView>(R.id.widget_text).text.toString())
-            assertEquals("NAME_DAY", first.toString())
-            assertEquals("DATE", last.toString())
-            assertEquals(kotlin.math.round(28 * context.resources.configuration.fontScale).toInt(),
-                first.getSpans(0, first.length, AbsoluteSizeSpan::class.java).single().size)
-            assertEquals(Color.BLUE, first.getSpans(0, first.length, ForegroundColorSpan::class.java).single().foregroundColor)
-            assertEquals("monospace", last.getSpans(0, last.length, TypefaceSpan::class.java).single().family)
-            assertEquals(kotlin.math.round(12 * context.resources.configuration.fontScale).toInt(),
-                last.getSpans(0, last.length, AbsoluteSizeSpan::class.java).single().size)
+            for (language in listOf("hu", "en")) for (dark in listOf(false, true)) for (fontScale in listOf(1f, 1.3f)) {
+                val context = context(language, dark, fontScale)
+                val density = context.resources.displayMetrics.density
+                val gap = (12 * density).roundToInt()
+                val sheet = Bitmap.createBitmap(((sizes.sumOf { it.first } + 72) * density).toInt(),
+                    ((258 * WidgetStyles.all.size + 60) * density).toInt(), Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(sheet).apply { drawColor(0xFF6A4577.toInt()) }
+                WidgetStyles.all.forEachIndexed { row, style ->
+                    var x = gap
+                    sizes.forEach { (width, height) ->
+                        val root = host(context, WidgetSettings(style.id), width, height)
+                        texts(root).filter { it.isShown || it.visibility == View.VISIBLE }.filter { it.layout != null && it.width > 0 }.forEach {
+                            val space = it.height - it.paddingTop - it.paddingBottom
+                            val needed = it.layout.getLineTop(minOf(it.lineCount, it.maxLines))
+                            // The line box of the large digits may overhang; its edges are empty.
+                            if (it.text.toString().toIntOrNull() == null) assertTrue("$language ${style.id} $width×$height “${it.text}” needs $needed of $space",
+                                needed <= space + 2 * density)
+                        }
+                        // Texts chosen because they fit must not be cut by a rounding difference.
+                        if (style.id == "agenda" && width == 340) texts(root).filter { it.layout != null }.take(1).forEach {
+                            assertEquals("$language “${it.text}”", 0, it.layout.getEllipsisCount(0))
+                        }
+                        canvas.save()
+                        canvas.translate(x.toFloat(), (gap + row * (258 * density + gap)))
+                        root.draw(canvas)
+                        canvas.restore()
+                        x += root.width + gap
+                    }
+                }
+                val name = "widgets-$language${if (dark) "-dark" else ""}${if (fontScale > 1) "-large" else ""}.png"
+                File(requireNotNull(instrumentation.targetContext.getExternalFilesDir(null)), name).outputStream().use {
+                    sheet.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                sheet.recycle()
+            }
         }
     }
 
-    @Test fun oldGlobalAppearanceMigratesAndSectionSettingsPersistIndependently() {
-        // Use the test APK's preferences, never the user's application data.
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val prefs = context.getSharedPreferences("daily_widget_config", 0)
-        prefs.edit().clear().putInt("font_size", 22).putInt("font_style", 1)
-            .putInt("text_color", Color.GREEN).commit()
-        val migrated = WidgetConfigStore.load(context)
-        SectionType.entries.forEach {
-            assertEquals(SectionAppearance(sizeSp = 22, style = 1, color = Color.GREEN), migrated.appearance(it))
+    @Test fun automaticPaletteFollowsTheHostAndForcedOnesDoNot() {
+        val style = ModularStyle.CALENDAR_SHEET
+        val auto = WidgetSettings(style.id)
+        instrumentation.runOnMainSync {
+            for (dark in listOf(false, true)) {
+                val views = parceled(WidgetUpdater.createViews(context("en", !dark), auto, sample(context("en")), 340f, 168f))
+                val root = views.apply(context("en", dark), null)
+                assertEquals(if (dark) View.GONE else View.VISIBLE, root.findViewById<View>(R.id.widget_light).visibility)
+                assertEquals(if (dark) View.VISIBLE else View.GONE, root.findViewById<View>(R.id.widget_dark).visibility)
+
+                val theme = if (dark) WidgetTheme.DARK else WidgetTheme.LIGHT
+                val fixed = parceled(WidgetUpdater.createViews(context("en", !dark), auto.with(SharedOptions.theme, theme),
+                    sample(context("en")), 340f, 168f)).apply(context("en", !dark), null)
+                val name = texts(fixed).last().text as Spanned
+                assertEquals(auto.resolve().color(style.events.color, dark),
+                    name.getSpans(0, 1, ForegroundColorSpan::class.java).single().foregroundColor)
+            }
         }
-        val modified = migrated.copy(appearances = migrated.appearances +
-            (SectionType.DATE to SectionAppearance("serif", 30, 2, Color.BLUE)),
-            sectionOrder = migrated.sectionOrder.reversed(),
-            darkBackgroundColor = Color.DKGRAY, theme = WidgetTheme.DARK, layoutMode = LayoutMode.GRID,
-            columns = 3, minPanelWidthDp = 123, marginLeftDp = 3, marginTopDp = 5,
-            marginRightDp = 7, marginBottomDp = 9, sectionGapDp = 11,
-            sectionTexts = mapOf(SectionType.DATE to SectionText("", "!"),
-                SectionType.NAME_DAY to SectionText(null, "?"),
-                SectionType.EVENTS to SectionText("[ ", " ]")), datePattern = "yyyy-MM-dd")
-        WidgetConfigStore.save(context, modified)
-        assertEquals(modified, WidgetConfigStore.load(context))
-        NameDayStore.save(context, emptyMap())
-        assertEquals(emptyMap<String, String>(), NameDayStore.load(context))
+    }
+
+    @Test fun typographySurvivesParceling() {
+        val style = ClassicStyle
+        val settings = WidgetSettings(style.id).with(style.name.type.font, WidgetFont.SERIF).with(style.name.type.size, 28)
+            .withColor(style.name.type.color, false, 0xFF0000FF.toInt()).with(style.birthdays.on, false).with(style.events.on, false)
+            .with(SharedOptions.theme, WidgetTheme.LIGHT)
+        instrumentation.runOnMainSync {
+            val context = context("hu")
+            val pair = texts(host(context, settings, 340, 200)).single().text as Spanned
+            fun <T> last(type: Class<T>) = pair.getSpans(pair.length - 1, pair.length, type).single()
+            assertEquals("serif", last(TypefaceSpan::class.java).family)
+            assertEquals(0xFF0000FF.toInt(), last(ForegroundColorSpan::class.java).foregroundColor)
+            assertEquals((28 * context.resources.displayMetrics.density).roundToInt(), last(AbsoluteSizeSpan::class.java).size)
+        }
+    }
+
+    /** Android 12+ receives up to six sizes in one update, which shares a binder buffer of 1 MB. */
+    @Test fun updatesStayFarBelowTheBinderLimit() {
+        val context = context("hu")
+        WidgetStyles.all.forEach { style ->
+            val bytes = size(WidgetUpdater.createViews(context, WidgetSettings(style.id), sample(context), 400f, 400f))
+            assertTrue("${style.id}: $bytes bytes", bytes * 6 < 400_000)
+        }
     }
 }
