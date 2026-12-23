@@ -52,7 +52,7 @@ rounded to about a kilometer. The forecast is downloaded about once an hour when
 a connection, and the last one is used until then. Nothing else in the app uses the internet.
 
 The place can also follow the device. This is a separate switch, off by default, and only then does the app ask for the approximate location.
-The place is updated whenever the app is opened; the location is never used in the background.
+The place is updated whenever the settings of the widget are opened; a visible widget is not enough, and the location is never used in the background.
 Without access the place picked by hand is used. The name of the found place comes from the geocoder of the system (usually a Google service).
 Only the last place is kept, on the device and outside of backups, until the switch is turned off.
 

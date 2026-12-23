@@ -101,6 +101,13 @@ class WidgetConfigActivity : AppCompatActivity() {
         }) { notice(R.string.export_success) }
     }
 
+    /** The location is only used while this screen is open, so every return to it brings the place up to date. */
+    override fun onStart() {
+        super.onStart()
+        val context = applicationContext
+        if (WeatherJob.shown(original) && DevicePlace.active(context, original.resolve())) thread { runCatching { WidgetUpdater.followDevice(context) } }
+    }
+
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -125,11 +132,6 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         setResult(RESULT_CANCELED)
-        // The location is only used while the app is open, so this is the moment to bring it up to date.
-        if (savedInstanceState == null && DevicePlace.active(this, original.resolve())) {
-            val context = applicationContext
-            thread { runCatching { WidgetUpdater.followDevice(context) } }
-        }
         controls = SettingControls(ui, { draft }, { dark }, ::devicePlace) { settings, structural ->
             val follows = settings.resolve()[SharedOptions.weatherAuto]
             if (follows && !draft.resolve()[SharedOptions.weatherAuto] && !DevicePlace.permitted(this)) locationLauncher.launch(DevicePlace.PERMISSION)

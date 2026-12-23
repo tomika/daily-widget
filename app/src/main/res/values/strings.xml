@@ -285,12 +285,12 @@
     <string name="tap_app">"App"</string>
     <string name="app_to_start">"App to start"</string>
     <string name="place_auto">"Detect automatically"</string>
-    <string name="weather_locating">"Open the app to find your place"</string>
+    <string name="weather_locating">"Open the settings to find your place"</string>
     <string name="place_locating">"Finding…"</string>
     <string name="place_retry">"Try again"</string>
     <string name="location_missing">"No access to the location. Until then the place picked by hand is used."</string>
     <string name="location_failed">"The location cannot be determined now. Check that location is switched on."</string>
-    <string name="location_hint">"The place is updated whenever you open the app."</string>
+    <string name="location_hint">"The place is updated when you open these settings. It is not enough that the widget is visible."</string>
     <string-array name="sample_birthday_names">
         <item>"Gabriel"</item>
         <item>"Esther"</item>

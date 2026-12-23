@@ -46,7 +46,7 @@ class WeatherJob : JobService() {
         private const val BACKOFF = 60_000L
         private const val PLACE = "place"
 
-        private fun shown(settings: WidgetSettings) = WeatherSource in settings.style.sources(settings.resolve())
+        fun shown(settings: WidgetSettings) = WeatherSource in settings.style.sources(settings.resolve())
 
         /** Called after every refresh, at least twice an hour. */
         fun update(context: Context, settings: WidgetSettings) {
