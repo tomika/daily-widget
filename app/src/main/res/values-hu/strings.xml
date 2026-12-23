@@ -285,12 +285,12 @@
     <string name="tap_app">"App"</string>
     <string name="app_to_start">"Indítandó alkalmazás"</string>
     <string name="place_auto">"Automatikus felismerés"</string>
-    <string name="weather_locating">"Település felismerése…"</string>
+    <string name="weather_locating">"Nyisd meg az appot a hely felismeréséhez"</string>
     <string name="place_locating">"Felismerés…"</string>
     <string name="place_retry">"Újra"</string>
     <string name="location_missing">"Nincs hozzáférés a helyhez. Addig a kézzel választott település marad."</string>
     <string name="location_failed">"A hely most nem állapítható meg. Ellenőrizd, hogy be van-e kapcsolva a helymeghatározás."</string>
-    <string name="location_background">"A hely most csak az alkalmazás megnyitásakor frissül. Ha mindig engedélyezed a hozzáférést, a widget magától is követi, merre jársz."</string>
+    <string name="location_hint">"A hely az alkalmazás megnyitásakor frissül."</string>
     <string-array name="sample_birthday_names">
         <item>"Gábor"</item>
         <item>"Eszter"</item>

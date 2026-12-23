@@ -23,23 +23,13 @@ import kotlin.math.abs
 /** Where the device is, as roughly as the weather needs it. Used only when the user has switched it on and allowed it. */
 object DevicePlace {
     const val PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION
-    /** Only asked for from Android 10 on. */
-    @SuppressLint("InlinedApi")
-    const val BACKGROUND_PERMISSION = Manifest.permission.ACCESS_BACKGROUND_LOCATION
     private const val PREFS = "device_place"
     private const val PLACE = "place"
     private const val WAIT_SECONDS = 20L
     private val RECENT = TimeUnit.MINUTES.toNanos(15)
     private val USABLE = TimeUnit.HOURS.toNanos(2)
 
-    private fun granted(context: Context, permission: String) =
-        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-
-    fun permitted(context: Context) = granted(context, PERMISSION)
-
-    /** Before Android 10 there is no separate permission for it. */
-    fun permittedInBackground(context: Context) =
-        Build.VERSION.SDK_INT < 29 || granted(context, BACKGROUND_PERMISSION)
+    fun permitted(context: Context) = ContextCompat.checkSelfPermission(context, PERMISSION) == PackageManager.PERMISSION_GRANTED
 
     /** Without the permission the place picked by hand counts. */
     fun active(context: Context, values: Values) = values[SharedOptions.weatherAuto] && permitted(context)
@@ -52,7 +42,10 @@ object DevicePlace {
     fun save(context: Context, place: Place) = prefs(context).edit { putString(PLACE, SharedOptions.weatherPlace.encode(place)) }
     fun forget(context: Context) = prefs(context).edit { clear() }
 
-    /** Takes up to a minute, so never call it on the main thread. Null when the device does not tell where it is. */
+    /**
+     * Only for an open app: a refresh or a job must not look for the device, although Android 8 and 9 would let it.
+     * Takes up to a minute, so never call it on the main thread. Null when the device does not tell where it is.
+     */
     fun find(context: Context): Place? {
         val location = locate(context) ?: return null
         // Two decimals are about a kilometer, which is finer than any forecast.

@@ -18,8 +18,7 @@ To render the home screen widget, the app may request the following system permi
 
 - **Contacts (READ_CONTACTS)** — used only so the widget can display upcoming birthdays based on the contacts stored on your phone.
 - **Calendar (READ_CALENDAR)** — used only so the widget can display upcoming calendar events.
-- **Approximate location (ACCESS_COARSE_LOCATION)** — used only if you switch on automatic detection of the place, so the widget can show the weather of the place where you are.
-- **Location in the background (ACCESS_BACKGROUND_LOCATION)** — a separate choice. If you allow it, the app also reads the approximate location **when it is closed or not in use**, about once an hour, so that the weather on the widget follows you. Without it, the place is only updated when you open the app.
+- **Approximate location (ACCESS_COARSE_LOCATION)** — used only if you switch on automatic detection of the place, so the widget can show the weather of the place where you are. The location is only read **while the app is open**, never in the background.
 
 The names, birthdays and events are **requested directly from the system on every widget refresh, processed in memory, and never sent anywhere**. The app does not save them. If you dismiss an item from the widget, the app remembers its technical identifier and date on your device, so that it stays hidden.
 
@@ -97,8 +96,7 @@ Az alkalmazás a home screen widget megjelenítéséhez az alábbi rendszerenged
 
 - **Névjegyek (READ_CONTACTS)** — kizárólag azért, hogy a widgeten megjeleníthesse a közelgő születésnapokat a telefonon tárolt névjegyek alapján.
 - **Naptár (READ_CALENDAR)** — kizárólag azért, hogy a widgeten megjeleníthesse a közelgő naptári eseményeket.
-- **Hozzávetőleges hely (ACCESS_COARSE_LOCATION)** — kizárólag akkor, ha bekapcsolod a település automatikus felismerését, hogy a widget annak a helynek az időjárását mutassa, ahol vagy.
-- **Hely a háttérben (ACCESS_BACKGROUND_LOCATION)** — külön választható. Ha engedélyezed, az alkalmazás **bezárva vagy használaton kívül is** lekéri a hozzávetőleges helyet, nagyjából óránként, hogy a widgeten az időjárás kövessen téged. Enélkül a hely csak az alkalmazás megnyitásakor frissül.
+- **Hozzávetőleges hely (ACCESS_COARSE_LOCATION)** — kizárólag akkor, ha bekapcsolod a település automatikus felismerését, hogy a widget annak a helynek az időjárását mutassa, ahol vagy. Az alkalmazás **csak megnyitva** kéri le a helyet, a háttérben soha.
 
 A neveket, születésnapokat és eseményeket az alkalmazás **minden widget-frissítéskor közvetlenül a rendszertől kéri le, futás közben dolgozza fel, és sehova nem küldi el**. Nem is menti el őket. Ha egy elemet eltüntetsz a widgetről, az alkalmazás az eszközödön megjegyzi annak technikai azonosítóját és dátumát, hogy rejtve maradjon.
 

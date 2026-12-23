@@ -6,9 +6,8 @@
     <!-- Only for the weather. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Only when the user wants the place of the weather to follow the device; the second one is a separate choice. -->
+    <!-- Only when the user wants the place of the weather to follow the device, and only used while the app is open. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <!-- The apps that a part of the widget can start. -->
     <queries>

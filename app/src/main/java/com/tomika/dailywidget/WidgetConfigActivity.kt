@@ -125,8 +125,11 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         setResult(RESULT_CANCELED)
-        // Opening the app is the one moment when the location is available with every kind of permission.
-        if (savedInstanceState == null) worker.execute { runCatching { WidgetUpdater.followDevice(this) } }
+        // The location is only used while the app is open, so this is the moment to bring it up to date.
+        if (savedInstanceState == null && DevicePlace.active(this, original.resolve())) {
+            val context = applicationContext
+            thread { runCatching { WidgetUpdater.followDevice(context) } }
+        }
         controls = SettingControls(ui, { draft }, { dark }, ::devicePlace) { settings, structural ->
             val follows = settings.resolve()[SharedOptions.weatherAuto]
             if (follows && !draft.resolve()[SharedOptions.weatherAuto] && !DevicePlace.permitted(this)) locationLauncher.launch(DevicePlace.PERMISSION)
@@ -504,9 +507,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 isEnabled = !locating
             }), MATCH_PARENT, WRAP_CONTENT)
             if (locateFailed) addView(ui.caption(ui.string(R.string.location_failed)))
-            if (!DevicePlace.permittedInBackground(context)) addView(locationRow(R.string.location_background) {
-                locationLauncher.launch(DevicePlace.BACKGROUND_PERMISSION)
-            }, MATCH_PARENT, WRAP_CONTENT)
+            addView(ui.caption(ui.string(R.string.location_hint)))
         }
     }
 
@@ -517,7 +518,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         locateFailed = false
         val context = applicationContext
         thread {
-            val place = DevicePlace.find(context)
+            val place = runCatching { WidgetUpdater.followDevice(context) }.getOrNull()
             runOnUiThread {
                 locating = false
                 locateFailed = place == null

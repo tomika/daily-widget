@@ -1,6 +1,8 @@
 package com.tomika.dailywidget
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tomika.dailywidget.style.*
@@ -74,6 +76,14 @@ class WidgetStorageTest {
             if (!permitted) assertNull(DevicePlace.find(context))
         } finally { DevicePlace.forget(context) }
         assertEquals(Place.NONE, DevicePlace.last(context))
+    }
+
+    /** Google Play restricts it, and a library could bring it back unnoticed. */
+    @Test fun theAppCannotUseTheLocationInTheBackground() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val requested = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        assertTrue(Manifest.permission.ACCESS_COARSE_LOCATION in requested)
+        assertFalse(Manifest.permission.ACCESS_BACKGROUND_LOCATION in requested)
     }
 
     @Test fun forecastsAreKeptForTheirPlaceOnly() {

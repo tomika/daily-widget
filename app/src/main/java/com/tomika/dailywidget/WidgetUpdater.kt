@@ -7,6 +7,7 @@ import android.os.Build
 import android.util.SizeF
 import android.widget.RemoteViews
 import com.tomika.dailywidget.style.PaintMeasurer
+import com.tomika.dailywidget.style.Place
 import com.tomika.dailywidget.style.PlanRenderer
 import com.tomika.dailywidget.style.ResourceTexts
 import com.tomika.dailywidget.style.Scene
@@ -79,12 +80,15 @@ object WidgetUpdater {
     private fun ids(context: Context, manager: AppWidgetManager) =
         manager.getAppWidgetIds(ComponentName(context, DailyWidgetProvider::class.java))
 
-    /** Looks again where the device is, if a widget shows the weather of that place. */
-    fun followDevice(context: Context) {
-        val settings = WidgetSettingsStore.load(context)
-        if (DevicePlace.active(context, settings.resolve()) && ids(context, AppWidgetManager.getInstance(context)).isNotEmpty()) {
-            WeatherJob.update(context, settings, now = true)
+    /** Looks where the device is and moves the widgets there, if they are saved to follow it. Takes long, see [DevicePlace.find]. */
+    fun followDevice(context: Context): Place? {
+        val place = DevicePlace.find(context) ?: return null
+        // Asked only now, because the settings may have been saved in the meantime.
+        if (DevicePlace.active(context, WidgetSettingsStore.load(context).resolve()) && place != DevicePlace.last(context)) {
+            DevicePlace.save(context, place)
+            refreshAll(context)
         }
+        return place
     }
 
     @Synchronized
