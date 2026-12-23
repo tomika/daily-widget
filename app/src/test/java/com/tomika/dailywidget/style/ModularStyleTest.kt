@@ -142,6 +142,34 @@ class ModularStyleTest {
     }
 
     /** Any combination of settings must stay inside any widget size, without overlapping texts. */
+    /** Sizes in whole pixels and a taller serif, as on a tablet with a density of 380 and slightly enlarged text. */
+    private object TabletMeasurer : TextMeasurer {
+        private fun size(look: TextLook) = Math.round(look.sizeSp * 1.1f * 2.375f) / 2.375f
+        override fun width(text: String, look: TextLook) = text.length * size(look) * .52f
+        override fun lineHeight(look: TextLook) = size(look) * if (look.font == WidgetFont.SERIF) 1.362f else 1.172f
+    }
+
+    @Test fun compactSpacingMakesRoomForAnotherRow() {
+        fun feed(kind: UpcomingKind) = Feed.Ready((1..20).map { Upcoming(kind, Samples.today.plusDays(it.toLong()), "Név $it") })
+        val data = Samples.data(feed(UpcomingKind.BIRTHDAY), feed(UpcomingKind.EVENT))
+        val floating = ModularStyle.FLOATING.let { WidgetSettings(it.id).with(it.dateForm, DateForm.LINE).with(it.weather.on, true) }
+        val agenda = ModularStyle.AGENDA.let { WidgetSettings(it.id).with(it.weather.on, true) }
+        val bareAgenda = ModularStyle.AGENDA.let { agenda.with(it.backgroundOpacity, 0).with(it.rule, true)
+            .with(it.lists.birthdayOpacity, 0).with(it.lists.eventOpacity, 0) }
+        fun rows(settings: WidgetSettings, spacing: Spacing, height: Int): Int {
+            val style = settings.style as ModularStyle
+            return style.layout(Scene(data, settings.with(style.spacing, spacing).resolve(), true, 459f, height.toFloat(), FakeTexts, TabletMeasurer))
+                .zones.filter { it.element == Elements.BIRTHDAYS || it.element == Elements.EVENTS }.map { it.bounds.top }.distinct().size
+        }
+        for (height in 180..400) for (settings in listOf(floating, agenda, bareAgenda)) {
+            val normal = rows(settings, Spacing.NORMAL, height)
+            val compact = rows(settings, Spacing.COMPACT, height)
+            assertTrue("${settings.styleId} $height: $normal → $compact", compact > normal)
+        }
+        // Without backgrounds both styles look alike, so they should also hold the same.
+        assertEquals(rows(bareAgenda, Spacing.COMPACT, 194), rows(floating, Spacing.COMPACT, 194))
+    }
+
     @Test fun randomCombinationsNeverOverlapOrLeaveTheWidget() {
         val random = Random(42)
         val long = Samples.data(Feed.Ready(Samples.birthdays.map { it.copy(title = "Nagyon Hosszú Nevű Ismerős Kázmér") }),

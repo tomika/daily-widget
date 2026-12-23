@@ -102,12 +102,15 @@ object BirthdaySource : WidgetDataSource<Feed> {
             origin = Origin.Contact(contact).takeIf { contact.isNotEmpty() })
     }
 
+    /** Enough to fill the larger sizes, because the preview should show how many rows fit. */
     fun sample(context: Context, values: Values, today: LocalDate): Feed {
         fun birthday(date: LocalDate, name: Int) = Upcoming(UpcomingKind.BIRTHDAY, date, context.getString(name), past = date < today)
-        return Feed.Ready(listOfNotNull(
+        val more = context.resources.getStringArray(R.array.sample_birthday_names).zip(listOf(3, 4, 5, 6, 7))
+            .map { (name, days) -> Upcoming(UpcomingKind.BIRTHDAY, today.plusDays(days.toLong()), name) }
+        return Feed.Ready((more + listOfNotNull(
             birthday(today.minusDays(1), R.string.sample_birthday_name_past).takeIf { values[SharedOptions.birthdayKeep] > 0 },
             birthday(today.plusDays(1), R.string.sample_birthday_name_one),
-            birthday(today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusDays(1), R.string.sample_birthday_name_two)))
+            birthday(today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusDays(1), R.string.sample_birthday_name_two))).sortedBy { it.date })
     }
 }
 
@@ -165,11 +168,13 @@ object EventSource : WidgetDataSource<Feed> {
     fun sample(context: Context, values: Values, today: LocalDate): Feed {
         fun event(date: LocalDate, title: Int, hour: Int, minute: Int = 0, past: Boolean = false) =
             Upcoming(UpcomingKind.EVENT, date, context.getString(title), LocalTime.of(hour, minute), past)
-        return Feed.Ready(listOfNotNull(
+        val more = context.resources.getStringArray(R.array.sample_events).zip(listOf(2 to 16, 3 to 10, 5 to 8, 6 to 17, 7 to 19))
+            .map { (title, start) -> Upcoming(UpcomingKind.EVENT, today.plusDays(start.first.toLong()), title, LocalTime.of(start.second, 0)) }
+        return Feed.Ready((more + listOfNotNull(
             event(today, R.string.sample_event_past, 7, past = true).takeIf { values[SharedOptions.eventKeep] > 0 },
             event(today, R.string.sample_event_one, 17, 30),
             event(today.plusDays(1), R.string.sample_event_two, 18),
-            event(today.plusDays(4), R.string.sample_event_three, 9)))
+            event(today.plusDays(4), R.string.sample_event_three, 9))).sortedWith(compareBy({ it.date }, { it.time })))
     }
 }
 

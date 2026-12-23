@@ -291,4 +291,18 @@
     <string name="location_missing">"No access to the location. Until then the place picked by hand is used."</string>
     <string name="location_failed">"The location cannot be determined now. Check that location is switched on."</string>
     <string name="location_background">"The place is now only updated when you open the app. If you always allow access, the widget follows you by itself."</string>
+    <string-array name="sample_birthday_names">
+        <item>"Gabriel"</item>
+        <item>"Esther"</item>
+        <item>"Martin"</item>
+        <item>"Lucy"</item>
+        <item>"Steven"</item>
+    </string-array>
+    <string-array name="sample_events">
+        <item>"Cinema"</item>
+        <item>"Hiking trip"</item>
+        <item>"Parents’ evening"</item>
+        <item>"Workout"</item>
+        <item>"Concert"</item>
+    </string-array>
 </resources>

@@ -45,7 +45,7 @@ class ListOptions(defaultForm: ListForm, rowOpacity: Int) {
 
 /** Birthdays, earlier name days and events, drawn into whatever area a style leaves for them. */
 class UpcomingLists(private val s: Scene, private val options: ListOptions, private val out: PlanBuilder, private val tones: Tones,
-                    private val nameDays: NameDays?, private val gap: Float, private val shadow: Boolean) {
+                    private val nameDays: NameDays?, private val gap: Float, private val shadow: Boolean, tight: Boolean = false) {
     private val v = s.values
     private val today = s.data.today
     private val icon = 16f
@@ -105,7 +105,10 @@ class UpcomingLists(private val s: Scene, private val options: ListOptions, priv
         val types = listOfNotNull(options.birthdays.takeIf { v[options.birthdaysOn] || birthdayItems.isNotEmpty() }, options.events.takeIf { v[options.eventsOn] })
         val text = types.maxOfOrNull { s.measure.lineHeight(it.look(s)) } ?: 0f
         val filled = v[options.birthdaysOn] && v[options.birthdayOpacity] > 0 || v[options.eventsOn] && v[options.eventOpacity] > 0
-        max(text, icon) + if (filled) 12 else 5
+        max(text, icon) + when {
+            filled -> if (tight) 8 else 12
+            else -> if (tight) 3 else 5
+        }
     }
 
     val hasItems get() = merged.isNotEmpty()

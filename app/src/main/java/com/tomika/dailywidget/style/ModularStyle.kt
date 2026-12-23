@@ -6,7 +6,8 @@ import kotlin.math.min
 
 enum class DateForm { BLOCK, LINE, BIG }
 enum class NameForm { BIG, CHIP, INLINE }
-enum class Spacing(val gap: Float, val padding: Int) { COMPACT(2f, 8), NORMAL(5f, 12), AIRY(8f, 16) }
+/** [padding] is the margin inside a background and [edge] the one without it. */
+enum class Spacing(val gap: Float, val padding: Int, val edge: Int) { COMPACT(2f, 8, 2), NORMAL(5f, 12, 4), AIRY(8f, 16, 4) }
 
 /** What sets one modular style apart from another; everything here is only a default the user can change. */
 class ModularPreset(
@@ -26,7 +27,7 @@ class ModularStyle private constructor(override val id: String, override val lab
     val spacing = choice("spacing", R.string.spacing, Spacing.entries,
         listOf(R.string.spacing_compact, R.string.spacing_normal, R.string.spacing_airy)) { Spacing.NORMAL }
     private val sideMargin: (Values) -> Int = { if (bare(it)) 0 else 14 }
-    private val edgeMargin: (Values) -> Int = { if (bare(it)) 4 else it[spacing].padding }
+    private val edgeMargin: (Values) -> Int = { if (bare(it)) it[spacing].edge else it[spacing].padding }
     val marginTop = margin("top", R.string.margin_top, edgeMargin)
     val marginRight = margin("right", R.string.margin_right, sideMargin)
     val marginBottom = margin("bottom", R.string.margin_bottom, edgeMargin)
@@ -106,7 +107,7 @@ class ModularStyle private constructor(override val id: String, override val lab
         private val names = nameDays?.today?.title?.ifBlank { s.texts.message(Message.NO_NAME_DAY) }
             ?.let { v[namePrefix] + it + v[nameSuffix] }
         private val forecast = WeatherBlock(s, weather, out, shadow)
-        private val content = UpcomingLists(s, lists, out, tones, nameDays, gap, shadow)
+        private val content = UpcomingLists(s, lists, out, tones, nameDays, gap, shadow, v[spacing] == Spacing.COMPACT)
 
         fun compose(): WidgetPlan {
             val whole = Bounds(0f, 0f, s.width, s.height)
