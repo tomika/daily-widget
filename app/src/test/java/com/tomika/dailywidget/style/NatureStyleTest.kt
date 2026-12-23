@@ -22,6 +22,8 @@ class NatureStyleTest {
             assertEquals(R.drawable.branch_spring_touch, branch.drawable)
             assertTrue(plan.items.indexOf(branch) < plan.items.indexOfFirst { it is Label })
             assertEquals("$width×$height", NatureStyle.BRANCH, plan.elementAt(width - 3f, 3f))
+            val twigs = plan.zones.single { it.element == NatureStyle.BRANCH }.bounds
+            assertTrue("$width×$height", plan.dates.none { it.right > twigs.left + .1f && it.top < twigs.bottom - .1f })
         }
     }
 

@@ -53,7 +53,12 @@ enum class BirthdayDateStyle(@StringRes val label: Int) {
     RELATIVE(R.string.birthday_date_style_relative), DATE(R.string.birthday_date_style_date)
 }
 
-/** What tapping an item of the widget does. */
+/** What tapping the widget does where no item can be dismissed. */
+enum class TapMode(@StringRes val label: Int) {
+    OPEN(R.string.tap_open), SETTINGS(R.string.tap_settings), NOTHING(R.string.tap_nothing)
+}
+
+/** Whether tapping an item removes it. */
 enum class DismissMode(@StringRes val label: Int) {
     NEVER(R.string.dismiss_never), ASK(R.string.dismiss_ask), DIRECT(R.string.dismiss_direct)
 }
@@ -73,7 +78,9 @@ object SharedOptions {
     val dismissPast = dismiss("dismiss.past", R.string.dismiss_past, DismissMode.ASK)
     val dismissUpcoming = dismiss("dismiss.upcoming", R.string.dismiss_upcoming, DismissMode.NEVER)
     fun dismissMode(item: Upcoming) = if (item.past) dismissPast else dismissUpcoming
-    /** Behavior that belongs to no part of the drawing, so it is only on the list of all settings. */
+    val tap = ChoiceOption("tap", R.string.tap_mode, TapMode.entries.map { Choice(it, it.label) }, { it.name }, shared) { TapMode.OPEN }
+    // Behavior belongs to no part of the drawing, so it is only on the list of all settings.
+    val tapping = ElementSpec(Elements.TAP, R.string.tap_title, R.string.tap_title, listOf(tap))
     val dismissal = ElementSpec(Elements.DISMISS, R.string.dismiss_on_tap, R.string.dismiss_on_tap, listOf(dismissPast, dismissUpcoming))
     private fun dismiss(id: String, label: Int, default: DismissMode) =
         ChoiceOption(id, label, DismissMode.entries.map { Choice(it, it.label) }, { it.name }, shared) { default }

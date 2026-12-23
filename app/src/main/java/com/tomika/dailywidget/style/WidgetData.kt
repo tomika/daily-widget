@@ -22,10 +22,17 @@ enum class UpcomingKind { BIRTHDAY, EVENT, NAME_DAY }
 /**
  * [time] is null for birthdays, name days, all-day events and events that began on an earlier day.
  * [past] items are over but still shown for a while. [id] identifies the item when it is dismissed;
- * it stays the same between refreshes and is blank for items that cannot be dismissed.
+ * it stays the same between refreshes and is blank for items that cannot be dismissed. [origin] is null when there is nothing to open.
  */
 data class Upcoming(val kind: UpcomingKind, val date: LocalDate, val title: String, val time: LocalTime? = null,
-                    val past: Boolean = false, val id: String = "")
+                    val past: Boolean = false, val id: String = "", val origin: Origin? = null)
+
+/** What an item stands for in the calendar or the contacts, to be opened there. */
+sealed interface Origin {
+    /** [begin] and [end] tell the occurrences of a repeated event apart. */
+    data class Event(val id: Long, val begin: Long, val end: Long) : Origin
+    data class Contact(val lookupKey: String) : Origin
+}
 
 /** The first [count] items, but past ones may not push out what is still to come: they get at most half of the places. */
 fun List<Upcoming>.fitting(count: Int): List<Upcoming> {

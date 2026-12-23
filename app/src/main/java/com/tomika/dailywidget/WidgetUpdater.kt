@@ -1,10 +1,8 @@
 package com.tomika.dailywidget
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import android.util.SizeF
 import android.widget.RemoteViews
@@ -31,18 +29,17 @@ object WidgetUpdater {
     fun createViews(context: Context, settings: WidgetSettings, data: WidgetData, widthDp: Float, heightDp: Float): RemoteViews {
         val values = settings.resolve()
         val theme = values[SharedOptions.theme]
-        fun action(item: Upcoming) = Dismissal.action(context, values, data.today, item)
+        fun action(item: Upcoming) = Dismissal.action(context, values, data.today, item) ?: Opening.action(context, values, item)
+        val date = Opening.date(context, values, data.today)
         val renderer = PlanRenderer(context)
         // Both palettes are parceled in automatic mode. Night-qualified XML selects the visible one when
         // the launcher reinflates after a system theme change, including on Android 8–11.
         return RemoteViews(context.packageName, if (theme == WidgetTheme.AUTO) R.layout.widget_daily else R.layout.widget_fixed).apply {
-            renderer.into(this, R.id.widget_light, plan(context, settings, data, widthDp, heightDp, theme == WidgetTheme.DARK), ::action)
+            renderer.into(this, R.id.widget_light, plan(context, settings, data, widthDp, heightDp, theme == WidgetTheme.DARK), date, ::action)
             if (theme == WidgetTheme.AUTO) {
-                renderer.into(this, R.id.widget_dark, plan(context, settings, data, widthDp, heightDp, true), ::action)
+                renderer.into(this, R.id.widget_dark, plan(context, settings, data, widthDp, heightDp, true), date, ::action)
             }
-            setOnClickPendingIntent(R.id.widget_container, PendingIntent.getActivity(context, 0,
-                Intent(context, WidgetConfigActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            setOnClickPendingIntent(R.id.widget_container, Opening.settings(context, values))
         }
     }
 

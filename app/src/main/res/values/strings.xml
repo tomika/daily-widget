@@ -24,7 +24,7 @@
     <string name="birthday_date_style_relative">"Relative text"</string>
     <string name="grant_access">"Allow access"</string>
     <string name="home_title">"On your home screen"</string>
-    <string name="home_instructions">"Touch and hold an empty area of your home screen, select Widgets, then Daily Widget. Tap the widget to reopen settings."</string>
+    <string name="home_instructions">"Touch and hold an empty area of your home screen, select Widgets, then Daily Widget. Later you can open the settings from the app icon or, from Android 12 on, by holding the widget."</string>
     <string name="resize_instructions">"Resize to fit more events. The widget refreshes periodically and immediately when you save."</string>
     <string name="discard_changes">"Discard unsaved changes"</string>
     <string name="discard_title">"Discard changes?"</string>
@@ -223,11 +223,10 @@
     <string name="dismiss_never">"Off"</string>
     <string name="dismiss_ask">"Ask first"</string>
     <string name="dismiss_direct">"Immediately"</string>
-    <string name="dismiss_explanation">"Tapping an item removes it from the widget only. Your calendar and contacts do not change. Where this is off, tapping opens these settings."</string>
+    <string name="dismiss_explanation">"Tapping an item removes it from the widget only. Your calendar and contacts do not change. Where this is off, the “Tapping the widget” setting applies."</string>
     <string name="dismiss_title">"Dismiss this item?"</string>
     <string name="dismiss_message">"%1$s (%2$s)\n\nIt only disappears from the widget. Your calendar and contacts do not change."</string>
     <string name="dismiss_action">"Dismiss"</string>
-    <string name="dismiss_settings">"Settings"</string>
     <string name="dismiss_description">"Dismiss: %1$s"</string>
     <string name="restore_dismissed">"Bring back dismissed items (%1$d)"</string>
     <string name="restored_notice">"Dismissed items are shown again"</string>
@@ -245,4 +244,14 @@
     <string name="season_summer">"Summer"</string>
     <string name="season_autumn">"Autumn"</string>
     <string name="season_winter">"Winter"</string>
+    <string name="tap_title">"Tapping the widget"</string>
+    <string name="tap_mode">"When tapped"</string>
+    <string name="tap_open">"Open"</string>
+    <string name="tap_settings">"Settings"</string>
+    <string name="tap_nothing">"Nothing"</string>
+    <string name="tap_explanation">"Open shows events and the date in your calendar, and birthdays in your contacts. Items that can be dismissed follow the setting below. From Android 12 on you can also reach these settings by holding the widget, on older systems from the app icon."</string>
+    <string name="open_action">"Open"</string>
+    <string name="open_description">"Open: %1$s"</string>
+    <string name="open_calendar">"Open the calendar"</string>
+    <string name="open_failed">"No app can open this."</string>
 </resources>

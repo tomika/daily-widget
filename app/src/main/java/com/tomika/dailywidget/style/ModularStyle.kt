@@ -141,6 +141,7 @@ class ModularStyle private constructor(override val id: String, override val lab
                 out.label(Bounds(14f, 0f, s.width - 20 - numberWidth, bounds.bottom), month, small, shadow = shadow)
                 out.label(Bounds(s.width - 14 - numberWidth, 0f, s.width - 12, bounds.bottom), number, big, Align.END, shadow)
                 out.zone(Elements.DATE, bounds)
+                out.tapDate(bounds)
                 return Bounds(0f, bounds.bottom, s.width, s.height)
             }
             val inner = if (full) maxOf(s.measure.width(number, big), s.measure.width(month, small), s.measure.width(day, small))
@@ -156,6 +157,7 @@ class ModularStyle private constructor(override val id: String, override val lab
             y += numberHeight
             if (full) out.label(Bounds(2f, y, width - 2, y + smallHeight), day, small, Align.CENTER, shadow)
             out.zone(Elements.DATE, bounds)
+            out.tapDate(bounds)
             return Bounds(width, 0f, s.width, s.height)
         }
 
@@ -176,7 +178,9 @@ class ModularStyle private constructor(override val id: String, override val lab
             if (big != null) {
                 val spare = lineHeight * (1 - DIGITS) / 2
                 out.label(Bounds(area.left, y - spare, area.right, y + lineHeight * DIGITS + spare), number, big, Align.CENTER, shadow)
-                out.zone(Elements.DATE, Bounds(0f, 0f, s.width, y + lineHeight * DIGITS))
+                val bounds = Bounds(0f, 0f, s.width, y + lineHeight * DIGITS)
+                out.zone(Elements.DATE, bounds)
+                out.tapDate(bounds)
             }
             if (name != null) {
                 // The chip has no room here, so its text takes the plain ink.
@@ -201,7 +205,7 @@ class ModularStyle private constructor(override val id: String, override val lab
                 out.label(if (chip) Bounds(bounds.left + 12, bounds.top, bounds.right - 11, bounds.bottom) else bounds, text, look,
                     shadow = shadow && !chip)
                 out.zone(element, bounds)
-                if (element == Elements.NAME_DAY) tapName(bounds)
+                if (element == Elements.NAME_DAY) tapName(bounds) else out.tapDate(bounds)
             }
         }
 

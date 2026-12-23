@@ -114,6 +114,16 @@ class ModularStyleTest {
         assertEquals(listOf("name"), sheet.plan(420, 400).taps.map { it.item.id })
     }
 
+    @Test fun theDateCanBeTappedInEveryStyleWithoutCoveringAnItem() {
+        for (settings in WidgetStyles.all.map { WidgetSettings(it.id) }) for ((width, height) in listOf(420 to 400, 358 to 170, 358 to 78, 170 to 170, 80 to 80)) {
+            val plan = settings.plan(width, height, withPast())
+            assertTrue("${settings.styleId} $width×$height", plan.dates.isNotEmpty())
+            for (date in plan.dates) for ((item, area) in plan.taps) assertTrue("${settings.styleId} $width×$height $item",
+                minOf(date.right, area.right) - maxOf(date.left, area.left) < .1f || minOf(date.bottom, area.bottom) - maxOf(date.top, area.top) < .1f)
+        }
+        assertTrue(sheet.with(ModularStyle.CALENDAR_SHEET.dateOn, false).plan(358, 170).dates.isEmpty())
+    }
+
     @Test fun aDismissedNameDayLeavesNoGap() {
         val data = WidgetData(Samples.today, mapOf(NameDaySource.key to NameDays(null)))
         listOf(sheet, agenda, floating).forEach { settings ->

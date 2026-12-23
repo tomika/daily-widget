@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.AnimatedStateListDrawable
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.os.Parcel
+import android.provider.CalendarContract
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
@@ -185,15 +186,20 @@ class WidgetRenderingTest {
         val today = LocalDate.now()
         val data = WidgetData(today, mapOf(BirthdaySource.key to Feed.Ready(listOf(
             Upcoming(UpcomingKind.BIRTHDAY, today.minusDays(1), "Past", past = true, id = "a"),
-            Upcoming(UpcomingKind.BIRTHDAY, today.plusDays(1), "Next", id = "b")))))
+            Upcoming(UpcomingKind.BIRTHDAY, today.plusDays(1), "Next", id = "b", origin = Origin.Contact("key"))))))
         val context = context("en")
         val base = WidgetSettings("agenda").with(SharedOptions.theme, WidgetTheme.LIGHT)
         fun reacting(settings: WidgetSettings) = targets(parceled(WidgetUpdater.createViews(context, settings, data, 340f, 260f))
             .apply(context, null)).map { it.contentDescription.toString() }
         instrumentation.runOnMainSync {
-            assertEquals(listOf("Dismiss: Past’s birthday"), reacting(base))
-            assertEquals(emptyList<String>(), reacting(base.with(SharedOptions.dismissPast, DismissMode.NEVER)))
-            assertEquals(2, reacting(base.with(SharedOptions.dismissUpcoming, DismissMode.DIRECT)).size)
+            val calendar = "Open the calendar"
+            assertEquals(listOf(calendar, "Dismiss: Past’s birthday", "Open: Next"), reacting(base))
+            assertEquals(listOf(calendar, "Open: Next"), reacting(base.with(SharedOptions.dismissPast, DismissMode.NEVER)))
+            assertEquals(listOf(calendar, "Dismiss: Past’s birthday", "Dismiss: Next’s birthday"),
+                reacting(base.with(SharedOptions.dismissUpcoming, DismissMode.DIRECT)))
+            listOf(TapMode.SETTINGS, TapMode.NOTHING).forEach {
+                assertEquals(listOf("Dismiss: Past’s birthday"), reacting(base.with(SharedOptions.tap, it)))
+            }
         }
         val values = base.with(SharedOptions.dismissUpcoming, DismissMode.DIRECT).resolve()
         fun intent(id: String, past: Boolean) = requireNotNull(Dismissal.action(context, values, today,
@@ -203,6 +209,24 @@ class WidgetRenderingTest {
             assertTrue(intent("event:1@2", false).isBroadcast)
         }
         assertNotEquals(intent("event:1@2", false), intent("event:1@3", false))
+    }
+
+    @Test fun contentOpensInTheCalendarAndTheContacts() {
+        val context = context("en")
+        val today = LocalDate.now()
+        val open = WidgetSettings("sheet").resolve()
+        fun event(begin: Long) = Upcoming(UpcomingKind.EVENT, today, "X", id = "event:7@$begin", origin = Origin.Event(7, begin, begin + 5))
+        val intent = requireNotNull(Opening.intent(event(10)))
+        assertEquals("content://com.android.calendar/events/7", intent.dataString)
+        assertEquals(10L, intent.getLongExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, 0))
+        assertEquals("content://com.android.contacts/contacts/lookup/key",
+            Opening.intent(Upcoming(UpcomingKind.BIRTHDAY, today, "X", origin = Origin.Contact("key")))?.dataString)
+        assertNull(Opening.intent(Upcoming(UpcomingKind.NAME_DAY, today, "X", id = "name")))
+        // Two occurrences of a repeated event must not share their pending intent.
+        assertNotEquals(Opening.action(context, open, event(10))?.intent, Opening.action(context, open, event(20))?.intent)
+        assertNotNull(Opening.date(context, open, today))
+        assertNull(Opening.settings(context, open))
+        assertNotNull(Opening.settings(context, WidgetSettings("sheet").with(SharedOptions.tap, TapMode.SETTINGS).resolve()))
     }
 
     /** The launcher runs the animation, so nothing but the drawable may be needed for it. */

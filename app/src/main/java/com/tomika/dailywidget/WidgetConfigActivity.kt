@@ -471,6 +471,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                     permissionRow(spec)?.let(::addView)
                     controls.add(this, spec, advanced = true)
                     if (spec.id == Elements.STYLE) resetButton()?.let(::addView)
+                    if (spec.id == Elements.TAP) addView(ui.caption(ui.string(R.string.tap_explanation)))
                     if (spec.id == Elements.DISMISS) {
                         addView(ui.caption(ui.string(R.string.dismiss_explanation)))
                         restoreButton()?.let(::addView)
@@ -482,6 +483,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         group(R.string.group_look)
         draft.style.elements.forEach(::element)
         group(R.string.group_behavior)
+        element(SharedOptions.tapping)
         element(SharedOptions.dismissal)
         group(R.string.group_data)
         list.addView(entry(ui.string(R.string.name_days), ui.string(R.string.name_days_hint), R.drawable.ic_next) { show(Screen.NAMES) })

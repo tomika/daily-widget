@@ -95,7 +95,8 @@ object BirthdaySource : WidgetDataSource<Feed> {
     internal fun item(day: MonthDay, name: String, contact: String, today: LocalDate, ahead: Int, keep: Int): Upcoming? {
         val date = BirthdayUtils.nextOccurrence(day, today.minusDays(keep.toLong()))
         if (date > today.plusDays(ahead.toLong())) return null
-        return Upcoming(UpcomingKind.BIRTHDAY, date, name, past = date < today, id = "birthday:$contact@$date")
+        return Upcoming(UpcomingKind.BIRTHDAY, date, name, past = date < today, id = "birthday:$contact@$date",
+            origin = Origin.Contact(contact).takeIf { contact.isNotEmpty() })
     }
 
     fun sample(context: Context, values: Values, today: LocalDate): Feed {
@@ -108,7 +109,7 @@ object BirthdaySource : WidgetDataSource<Feed> {
 }
 
 /** One occurrence of a calendar event, as the calendar provider stores it. */
-internal class EventInstance(val event: Long, val begin: Long, private val end: Long, val allDay: Boolean, val title: String) {
+internal class EventInstance(val event: Long, val begin: Long, val end: Long, val allDay: Boolean, val title: String) {
     /** All-day events are stored as UTC days, so reading them in the local zone would shift them. */
     fun start(zone: ZoneId): ZonedDateTime = Instant.ofEpochMilli(begin).atZone(if (allDay) ZoneOffset.UTC else zone)
     fun end(zone: ZoneId): Instant = Instant.ofEpochMilli(end).let {
@@ -151,7 +152,7 @@ object EventSource : WidgetDataSource<Feed> {
         // Events of several days are listed today while they last, and under their last day afterwards.
         val date = if (past) maxOf(first, end.minusMillis(1).atZone(zone).toLocalDate()) else maxOf(first, today)
         return Upcoming(UpcomingKind.EVENT, date, instance.title, if (instance.allDay || date != first) null else start.toLocalTime(),
-            past, "event:${instance.event}@${instance.begin}")
+            past, "event:${instance.event}@${instance.begin}", Origin.Event(instance.event, instance.begin, instance.end))
     }
 
     /** An event changes when it ends, and again when it disappears. */

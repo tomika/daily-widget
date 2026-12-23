@@ -186,6 +186,7 @@ object ClassicStyle : WidgetStyle {
                 val area = bounds.copy(left = x, right = x + widths[index] + space / 2, bottom = bounds.top + s.measure.lineHeight(part.look))
                 if (parts.size == 2 && index == 0) out.zone(part.section.id, area.copy(bottom = bounds.bottom))
                 part.lines.single().item?.let { out.tap(it, area) }
+                if (part.section == date) out.tapDate(area)
                 x += widths[index] + space
             }
             return
@@ -200,6 +201,7 @@ object ClassicStyle : WidgetStyle {
                 val rows = minOf(s.measure.lines(line.text, part.look, bounds.width), maxLines - used)
                 val bottom = y + rows * s.measure.lineHeight(part.look)
                 line.item?.let { out.tap(it, bounds.copy(top = y, bottom = bottom)) }
+                if (part.section == date) out.tapDate(bounds.copy(top = y, bottom = bottom))
                 used += rows
                 y = bottom
             }

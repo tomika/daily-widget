@@ -121,5 +121,6 @@ object Elements {
     const val BIRTHDAYS = "birthdays"
     const val EVENTS = "events"
     const val BACKGROUND = "background"
+    const val TAP = "tap"
     const val DISMISS = "dismiss"
 }

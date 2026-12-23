@@ -34,7 +34,8 @@ Each style remembers its own changes and can be reset separately.
 - explicit Save, discard confirmation, and draft restoration after activity recreation
 
 The document picker grants access only to the selected file; no broad storage permission is needed.
-All widget instances share the same settings; tap any widget outside its removable items to reopen the configuration.
+All widget instances share the same settings; change them from the app icon or, from Android 12 on, by holding the widget.
+Tapping an event or the date opens the calendar and tapping a birthday opens the contact; it can also be set to open the settings or do nothing.
 The widget refreshes itself when an event ends and at midnight; to save power Android may delay this by about 10 minutes.
 Widgets can start at 1×1 and resize in both directions. Smaller sizes show less, starting with what comes next.
 An empty date pattern uses the language default; custom patterns use Java DateTimeFormatter date fields.

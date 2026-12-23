@@ -24,7 +24,7 @@
     <string name="birthday_date_style_relative">"Szöveges időpont"</string>
     <string name="grant_access">"Hozzáférés engedélyezése"</string>
     <string name="home_title">"A kezdőképernyőn"</string>
-    <string name="home_instructions">"Tartsd nyomva a kezdőképernyő egy üres részét, válaszd a Widgetek menüt, majd a Daily Widgetet. A widgetre koppintva újra megnyílnak a beállítások."</string>
+    <string name="home_instructions">"Tartsd nyomva a kezdőképernyő egy üres részét, válaszd a Widgetek menüt, majd a Daily Widgetet. A beállítások később az alkalmazás ikonjáról, Android 12-től a widget hosszú nyomásával is megnyithatók."</string>
     <string name="resize_instructions">"Az átméretezéssel több esemény fér el. A widget rendszeresen frissül, mentéskor pedig azonnal."</string>
     <string name="discard_changes">"Mentetlen változtatások elvetése"</string>
     <string name="discard_title">"Elveted a változtatásokat?"</string>
@@ -223,11 +223,10 @@
     <string name="dismiss_never">"Nem lehet"</string>
     <string name="dismiss_ask">"Rákérdez"</string>
     <string name="dismiss_direct">"Azonnal"</string>
-    <string name="dismiss_explanation">"A megérintett elem csak a widgetről tűnik el, a naptárad és a névjegyeid nem változnak. Ahol az eltüntetés nem lehetséges, az érintés ezeket a beállításokat nyitja meg."</string>
+    <string name="dismiss_explanation">"A megérintett elem csak a widgetről tűnik el, a naptárad és a névjegyeid nem változnak. Ahol az eltüntetés nem lehetséges, az „Érintés a widgeten” beállítás érvényes."</string>
     <string name="dismiss_title">"Eltünteted?"</string>
     <string name="dismiss_message">"%1$s (%2$s)\n\nCsak a widgetről tűnik el, a naptárad és a névjegyeid nem változnak."</string>
     <string name="dismiss_action">"Eltüntetés"</string>
-    <string name="dismiss_settings">"Beállítások"</string>
     <string name="dismiss_description">"Eltüntetés: %1$s"</string>
     <string name="restore_dismissed">"Eltüntetettek visszahozása (%1$d)"</string>
     <string name="restored_notice">"Az eltüntetett elemek újra láthatók"</string>
@@ -245,4 +244,14 @@
     <string name="season_summer">"Nyár"</string>
     <string name="season_autumn">"Ősz"</string>
     <string name="season_winter">"Tél"</string>
+    <string name="tap_title">"Érintés a widgeten"</string>
+    <string name="tap_mode">"Érintésre"</string>
+    <string name="tap_open">"Megnyitás"</string>
+    <string name="tap_settings">"Beállítások"</string>
+    <string name="tap_nothing">"Semmi"</string>
+    <string name="tap_explanation">"Megnyitáskor az esemény és a dátum a naptárban, a születésnap a névjegyek között nyílik meg. Az eltüntethető elemekre az alábbi beállítás érvényes. Android 12-től a widgetet hosszan nyomva is elérhetők a beállítások, régebbi rendszeren az alkalmazás ikonjáról."</string>
+    <string name="open_action">"Megnyitás"</string>
+    <string name="open_description">"Megnyitás: %1$s"</string>
+    <string name="open_calendar">"Naptár megnyitása"</string>
+    <string name="open_failed">"Nincs alkalmazás, amely meg tudná nyitni."</string>
 </resources>

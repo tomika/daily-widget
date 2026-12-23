@@ -42,11 +42,12 @@ class PlanRenderer(private val context: Context) {
 
     private fun px(dp: Float) = (dp * density).roundToInt().coerceAtLeast(0)
 
-    fun into(parent: RemoteViews, container: Int, plan: WidgetPlan, action: (Upcoming) -> TapAction? = { null }) {
+    fun into(parent: RemoteViews, container: Int, plan: WidgetPlan, date: TapAction? = null, action: (Upcoming) -> TapAction? = { null }) {
         parent.removeAllViews(container)
         plan.items.forEach { parent.addView(container, view(it, plan)) }
-        plan.taps.forEach { (item, bounds) ->
-            val tapped = action(item) ?: return@forEach
+        val taps = plan.dates.map { date to it } + plan.taps.map { (item, bounds) -> action(item) to bounds }
+        taps.forEach { (tapped, bounds) ->
+            if (tapped == null) return@forEach
             parent.addView(container, RemoteViews(context.packageName, R.layout.widget_tap).apply {
                 place(R.id.widget_tap, bounds, plan)
                 setOnClickPendingIntent(R.id.widget_tap_target, tapped.intent)

@@ -88,8 +88,8 @@ object NatureStyle : WidgetStyle {
             return bounds.left
         }
 
-        /** The wood with the date; large ones also have room for the month and the weekday. */
-        private fun slice(left: Float, top: Float, size: Float) {
+        /** The wood with the date; large ones also have room for the month and the weekday. The [covered] top leaves the touch to the branch. */
+        private fun slice(left: Float, top: Float, size: Float, covered: Float = 0f) {
             if (!v[dateOn] || size < 20) return
             val bounds = Bounds(left, top, left + size, top + size)
             out.picture(bounds, R.drawable.wood_slice)
@@ -106,6 +106,7 @@ object NatureStyle : WidgetStyle {
                 out.label(Bounds(left + size * .16f, y - lineHeight / 2, left + size * .84f, y + lineHeight / 2), text, small, Align.CENTER)
             }
             out.zone(Elements.DATE, bounds)
+            out.tapDate(bounds.copy(top = max(top, covered)))
         }
 
         /** Leaves 2 dp to spare, because a rounding difference would cut the text. */
@@ -125,11 +126,11 @@ object NatureStyle : WidgetStyle {
         }
 
         private fun tiny() {
-            branch(s.width * .62f)
+            val twigs = (s.width - branch(s.width * .62f)) * TWIGS
             val look = nameLook(s.width - 8, s.height * .22f)
             val nameHeight = look?.let(s.measure::lineHeight) ?: 0f
             val size = min(s.width - 6, s.height - nameHeight - 6)
-            slice((s.width - size) / 2, 3f, size)
+            slice((s.width - size) / 2, 3f, size, twigs)
             name(Bounds(4f, s.height - nameHeight - 2, s.width - 4, s.height - 2), look, Align.CENTER)
         }
 

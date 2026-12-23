@@ -120,7 +120,7 @@ class WidgetSettingsTest {
     private fun item(instance: EventInstance, now: LocalDateTime = today.atTime(12, 0), keep: Long = 0) =
         EventSource.item(instance, zone, at(now), Duration.ofHours(keep), today.plusDays(7))
     private fun event(date: LocalDate, instance: EventInstance, time: LocalTime? = null, past: Boolean = false) =
-        Upcoming(UpcomingKind.EVENT, date, "X", time, past, "event:7@${instance.begin}")
+        Upcoming(UpcomingKind.EVENT, date, "X", time, past, "event:7@${instance.begin}", Origin.Event(7, instance.begin, instance.end))
 
     @Test fun calendarInstancesKeepTheirLocalDay() {
         fun allDay(from: Long, to: Long) = EventInstance(7, day(from), day(to), true, "X")
