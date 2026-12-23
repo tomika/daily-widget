@@ -3,6 +3,7 @@ package com.tomika.dailywidget.style
 import androidx.annotation.StringRes
 import com.tomika.dailywidget.DatePatterns
 import com.tomika.dailywidget.R
+import com.tomika.dailywidget.WebAddress
 
 /** Everything a style needs to lay itself out. It has no Android types, so layouts run in JVM tests. */
 class Scene(
@@ -54,14 +55,18 @@ enum class BirthdayDateStyle(@StringRes val label: Int) {
 }
 
 /** What tapping a part of the widget does. OPEN shows the item itself, CALENDAR its day. */
-enum class TapMode { OPEN, CALENDAR, APP, SETTINGS, NOTHING }
+enum class TapMode { OPEN, CALENDAR, APP, WEB, SETTINGS, NOTHING }
 
-/** What one part does, and the app that it starts in the APP mode. [open] names what OPEN shows, where it is possible. */
-class TapOptions(id: String, label: Int, default: TapMode, open: Int? = null, calendar: Boolean = true, traits: Traits) {
+/** What one part does, the app that it starts in the APP mode and the website that it opens in the WEB mode. [open] names what OPEN shows, where it is possible. */
+class TapOptions(id: String, label: Int, default: TapMode, open: Int? = null, calendar: Boolean = true, web: Boolean = false, traits: Traits) {
     val mode = ChoiceOption(id, label, listOfNotNull(open?.let { Choice(TapMode.OPEN, it) },
         Choice(TapMode.CALENDAR, R.string.calendar).takeIf { calendar }, Choice(TapMode.APP, R.string.tap_app),
+        Choice(TapMode.WEB, R.string.tap_web).takeIf { web },
         Choice(TapMode.SETTINGS, R.string.tap_settings), Choice(TapMode.NOTHING, R.string.tap_nothing)), { it.name }, traits) { default }
     val app = AppOption("$id.app", R.string.app_to_start, Traits(shared = true, visible = { it[mode] == TapMode.APP }))
+    val web = TextOption("$id.web", R.string.website, 500, WebAddress::valid, R.string.website_invalid, R.string.website_hint,
+        Traits(shared = true, visible = { it[mode] == TapMode.WEB }), address = true)
+    val settings = listOfNotNull(mode, app, this.web.takeIf { web })
 }
 
 /** Whether tapping an item removes it. */
@@ -89,7 +94,7 @@ object SharedOptions {
     val tapBirthday = TapOptions("tap.birthday", R.string.section_birthdays, TapMode.OPEN, R.string.tap_contact, traits = shared)
     val tapNameDay = TapOptions("tap.name", R.string.section_nameday, TapMode.NOTHING, traits = shared)
     val tapDate = TapOptions("tap.date", R.string.section_date, TapMode.CALENDAR, traits = shared)
-    val tapWeather = TapOptions("tap.weather", R.string.section_weather, TapMode.NOTHING, calendar = false, traits = shared)
+    val tapWeather = TapOptions("tap.weather", R.string.section_weather, TapMode.NOTHING, calendar = false, web = true, traits = shared)
     val tapBackground = TapOptions("tap.background", R.string.element_background, TapMode.NOTHING, traits = shared)
     fun tap(kind: UpcomingKind) = when (kind) {
         UpcomingKind.EVENT -> tapEvent
@@ -98,7 +103,7 @@ object SharedOptions {
     }
     // Behavior belongs to no part of the drawing, so it is only on the list of all settings.
     val tapping = ElementSpec(Elements.TAP, R.string.tap_title, R.string.tap_title,
-        listOf(tapEvent, tapBirthday, tapNameDay, tapDate, tapWeather, tapBackground).flatMap { listOf(it.mode, it.app) })
+        listOf(tapEvent, tapBirthday, tapNameDay, tapDate, tapWeather, tapBackground).flatMap { it.settings })
     /** Off by default, because it needs the location of the device. */
     val weatherAuto = ToggleOption("weather.auto", R.string.place_auto, shared) { false }
     val weatherPlace = PlaceOption("weather.place", R.string.place, shared)

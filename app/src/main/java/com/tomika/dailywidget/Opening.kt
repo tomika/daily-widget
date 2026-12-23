@@ -48,6 +48,7 @@ object Opening {
             TapMode.OPEN -> open()
             TapMode.CALENDAR -> calendar(context, date)
             TapMode.APP -> app(context, values[options.app])
+            TapMode.WEB -> website(context, values[options.web])
             TapMode.SETTINGS -> settings(context)
             TapMode.NOTHING -> null
             // A part that does nothing has to keep the touch from the background, if that does something.
@@ -59,6 +60,13 @@ object Opening {
         return TapAction(pending(context, 0, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)),
             context.getString(R.string.open_description, app.label))
+    }
+
+    /** Null until an address was entered. */
+    private fun website(context: Context, typed: String): TapAction? {
+        val url = WebAddress.url(typed) ?: return null
+        return TapAction(pending(context, 0, view(Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)),
+            context.getString(R.string.open_description, WebAddress.host(url)))
     }
 
     private fun calendar(context: Context, date: LocalDate): TapAction {

@@ -305,4 +305,8 @@
         <item>"Edzés"</item>
         <item>"Koncert"</item>
     </string-array>
+    <string name="tap_web">"Weboldal"</string>
+    <string name="website">"Weboldal címe"</string>
+    <string name="website_hint">"pl. www.idokep.hu"</string>
+    <string name="website_invalid">"Ez nem érvényes webcím"</string>
 </resources>

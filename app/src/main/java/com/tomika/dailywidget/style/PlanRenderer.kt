@@ -120,12 +120,17 @@ class PlanRenderer(private val context: Context) {
     }
 
     private fun spans(runs: List<TextRun>) = SpannableStringBuilder().apply {
-        runs.forEach { (text, look) ->
-            val start = length
-            append(text)
-            listOf(TypefaceSpan(look.font.family), StyleSpan(look.typefaceStyle()),
+        // A line break belongs to the text before it: alone in its spans, Android 11 gives it the height of a taller fallback font.
+        fun breaksBefore(index: Int) = index > 0 && runs.getOrNull(index)?.text?.startsWith("\n") == true
+        runs.forEach { append(it.text) }
+        var end = 0
+        runs.forEachIndexed { index, (text, look) ->
+            val from = if (breaksBefore(index)) end + 1 else end
+            end += text.length
+            val to = if (breaksBefore(index + 1)) end + 1 else end
+            if (from < to) listOf(TypefaceSpan(look.font.family), StyleSpan(look.typefaceStyle()),
                 AbsoluteSizeSpan((look.sizeSp * fontScale * density).roundToInt()), ForegroundColorSpan(look.color)).forEach {
-                setSpan(it, start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(it, from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
     }

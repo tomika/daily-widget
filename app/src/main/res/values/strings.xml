@@ -305,4 +305,8 @@
         <item>"Workout"</item>
         <item>"Concert"</item>
     </string-array>
+    <string name="tap_web">"Website"</string>
+    <string name="website">"Address of the website"</string>
+    <string name="website_hint">"e.g. www.example.com/weather"</string>
+    <string name="website_invalid">"This is not a valid web address"</string>
 </resources>

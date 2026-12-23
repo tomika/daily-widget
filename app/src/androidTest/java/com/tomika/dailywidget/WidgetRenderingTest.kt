@@ -252,6 +252,15 @@ class WidgetRenderingTest {
         assertNull(action("no.such.app/.Main"))
     }
 
+    @Test fun theWeatherOpensAWebsite() {
+        val context = context("en")
+        val tap = SharedOptions.tapWeather
+        fun action(address: String) = Opening.part(context, WidgetSettings("sheet").with(tap.mode, TapMode.WEB).with(tap.web, address).resolve(),
+            LocalDate.now(), WidgetPart.WEATHER)
+        assertEquals("Open: idokep.hu", action("www.idokep.hu/idojaras/Szeged")?.label)
+        assertNull(action(""))
+    }
+
     @Test fun everyStyleDrawsTheWeather() {
         val sizes = listOf(340 to 168, 340 to 258, 340 to 78, 164 to 168)
         instrumentation.runOnMainSync {

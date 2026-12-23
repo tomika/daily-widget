@@ -34,3 +34,6 @@ out/
 # OS
 .DS_Store
 Thumbs.db
+
+# Heap dumps of a build that ran out of memory
+*.hprof

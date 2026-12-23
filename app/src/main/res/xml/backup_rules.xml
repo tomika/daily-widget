@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The settings are worth keeping; where the device was is nobody else's business. -->
+<!-- The settings are worth keeping; where the device was is nobody else's business,
+     and dismissed items are known by ids that only mean something on this device. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="device_place.xml" />
     <exclude domain="sharedpref" path="weather.xml" />
+    <exclude domain="sharedpref" path="dismissed_items.xml" />
 </full-backup-content>

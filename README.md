@@ -36,7 +36,7 @@ Each style remembers its own changes and can be reset separately.
 
 The document picker grants access only to the selected file; no broad storage permission is needed.
 All widget instances share the same settings; change them from the app icon or, from Android 12 on, by holding the widget.
-Tapping an event or the date opens the calendar and tapping a birthday opens the contact; what each part opens (its content, the calendar, any installed app, the settings or nothing) can be chosen separately.
+Tapping an event or the date opens the calendar and tapping a birthday opens the contact; what each part opens (its content, the calendar, any installed app, the settings or nothing; for the weather also a website) can be chosen separately.
 The widget refreshes itself when an event ends and at midnight; to save power Android may delay this by about 10 minutes.
 Widgets can start at 1×1 and resize in both directions. Smaller sizes show less, starting with what comes next.
 An empty date pattern uses the language default; custom patterns use Java DateTimeFormatter date fields.
@@ -55,6 +55,18 @@ The place can also follow the device. This is a separate switch, off by default,
 With access "while using the app" the place is updated when the app is opened; with "all the time" the widget follows by itself.
 Without access the place picked by hand is used. The name of the found place comes from the geocoder of the system (usually a Google service).
 Only the last place is kept, on the device and outside of backups, until the switch is turned off.
+
+## Building on Windows
+
+Both scripts use the JDK of Android Studio unless `JAVA_HOME` is set.
+
+- `install.bat` builds the debug version and installs it on the connected device over the existing one, keeping its settings.
+  With several devices, name one: `install.bat SERIAL`. The app is installed for the main user of the device only.
+- `release.bat` builds the signed bundle for Google Play into the `release` folder. It asks for the keystore and its alias once
+  and remembers them in `keystore.properties`, which git ignores; the password is asked for every time and never stored.
+  It also asks for the version, which is kept in `version.properties`: commit that file after a release.
+
+A device that has the app from Google Play does not accept the debug version over it, and the other way round, because their signatures differ.
 
 ## Name day data
 

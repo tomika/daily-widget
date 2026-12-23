@@ -3,6 +3,7 @@ package com.tomika.dailywidget
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.Typeface
+import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -220,6 +221,7 @@ internal class SettingControls(
     private fun field(option: TextOption): View {
         val label = ui.string(option.label)
         val field = ui.field(label, values[option], if (option.hint != 0) ui.string(option.hint) else label)
+        if (option.address) field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         field.filters = arrayOf(android.text.InputFilter.LengthFilter(option.maxLength))
         field.doAfterTextChanged {
             val text = it.toString()

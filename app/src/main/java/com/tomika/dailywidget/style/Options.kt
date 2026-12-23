@@ -73,7 +73,9 @@ class PaletteOption(id: String, label: Int, val palettes: List<Palette>, traits:
 
 class TextOption(id: String, label: Int, val maxLength: Int = 60, val valid: (String) -> Boolean = { true },
                  @StringRes val error: Int = 0, @StringRes val hint: Int = 0,
-                 traits: Traits = Traits(), default: (Values) -> String = { "" }) :
+                 traits: Traits = Traits(),
+                 /** Brings up the keyboard for web addresses. */
+                 val address: Boolean = false, default: (Values) -> String = { "" }) :
     Option<String>(id, label, traits, default) {
     override fun encode(value: String) = value
     override fun decode(raw: String) = raw.takeIf(valid)
