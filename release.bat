@@ -19,8 +19,8 @@ if exist keystore.properties for /f "usebackq eol=# tokens=1,* delims==" %%a in 
 )
 if defined STORE_FILE if defined KEY_ALIAS goto :check_key
 echo The upload key is needed for signing. If you have none yet, create it with:
-echo   "%JAVA_HOME%\bin\keytool" -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
-echo Keep the key and its password safe, outside of this folder.
+echo   "%JAVA_HOME%\bin\keytool" -genkeypair -v -keystore "%USERPROFILE%\upload.jks" -alias upload -keyalg RSA -keysize 4096 -validity 10000
+echo Keep the key and its password safe, and never put them into this folder.
 echo.
 set /p "STORE_FILE=Path of the keystore (.jks): "
 set /p "KEY_ALIAS=Alias of the key: "

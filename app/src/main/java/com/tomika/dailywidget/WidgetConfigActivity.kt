@@ -104,8 +104,17 @@ class WidgetConfigActivity : AppCompatActivity() {
     /** The location is only used while this screen is open, so every return to it brings the place up to date. */
     override fun onStart() {
         super.onStart()
+        if (!WeatherJob.shown(original) || !DevicePlace.active(this, original.resolve())) return
         val context = applicationContext
-        if (WeatherJob.shown(original) && DevicePlace.active(context, original.resolve())) thread { runCatching { WidgetUpdater.followDevice(context) } }
+        val before = located ?: DevicePlace.last(context)
+        thread {
+            val place = runCatching { WidgetUpdater.followDevice(context) }.getOrNull()
+            // Otherwise saving would bring back a place that was found before the journey.
+            if (place != null && place != before) runOnUiThread {
+                located = place
+                if (!isDestroyed) refreshControls()
+            }
+        }
     }
 
     @Suppress("DEPRECATION")
