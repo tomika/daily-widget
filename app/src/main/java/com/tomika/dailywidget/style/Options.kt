@@ -32,12 +32,15 @@ class ToggleOption(id: String, label: Int, traits: Traits = Traits(), default: (
     override fun decode(raw: String) = raw.toBooleanStrictOrNull()
 }
 
-enum class NumberUnit { SP, DP, PERCENT, DAYS, COUNT }
+/** HOURS are worded as days where they make whole ones. */
+enum class NumberUnit { SP, DP, PERCENT, HOURS, DAYS, COUNT }
 
 class NumberOption(
     id: String, label: Int, val min: Int, val max: Int, val unit: NumberUnit, val step: Int = 1,
     /** Shown on the same row, such as bold and italic next to the size. */
     val companions: List<ToggleOption> = emptyList(),
+    /** The only values on offer, for ranges that are not worth stepping through one by one. */
+    val stops: List<Int> = emptyList(),
     traits: Traits = Traits(), default: (Values) -> Int
 ) : Option<Int>(id, label, traits, default) {
     val slider = unit == NumberUnit.PERCENT || unit == NumberUnit.DP
@@ -118,4 +121,5 @@ object Elements {
     const val BIRTHDAYS = "birthdays"
     const val EVENTS = "events"
     const val BACKGROUND = "background"
+    const val DISMISS = "dismiss"
 }

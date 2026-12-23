@@ -1,5 +1,6 @@
 package com.tomika.dailywidget.style
 
+import android.app.PendingIntent
 import android.content.Context
 import android.graphics.Typeface
 import android.text.SpannableStringBuilder
@@ -28,6 +29,9 @@ class PaintMeasurer(context: Context) : TextMeasurer {
     override fun lineHeight(look: TextLook) = prepare(look).fontMetrics.let { it.descent - it.ascent } / 10 / screenDensity
 }
 
+/** What happens when an item is tapped, and how screen readers call it. */
+class TapAction(val intent: PendingIntent, val label: String)
+
 /**
  * Draws a [WidgetPlan] with views that every launcher supports. Each item is a full-size view whose
  * padding puts its content in place, which works without the size setters added in Android 12.
@@ -36,10 +40,23 @@ class PlanRenderer(private val context: Context) {
     private val density = context.resources.displayMetrics.density
     private val fontScale = context.resources.configuration.fontScale
 
-    fun into(parent: RemoteViews, container: Int, plan: WidgetPlan) {
+    private fun px(dp: Float) = (dp * density).roundToInt().coerceAtLeast(0)
+
+    fun into(parent: RemoteViews, container: Int, plan: WidgetPlan, action: (Upcoming) -> TapAction? = { null }) {
         parent.removeAllViews(container)
         plan.items.forEach { parent.addView(container, view(it, plan)) }
+        plan.taps.forEach { (item, bounds) ->
+            val tapped = action(item) ?: return@forEach
+            parent.addView(container, RemoteViews(context.packageName, R.layout.widget_tap).apply {
+                place(R.id.widget_tap, bounds, plan)
+                setOnClickPendingIntent(R.id.widget_tap_target, tapped.intent)
+                setContentDescription(R.id.widget_tap_target, tapped.label)
+            })
+        }
     }
+
+    private fun RemoteViews.place(id: Int, bounds: Bounds, plan: WidgetPlan) =
+        setViewPadding(id, px(bounds.left), px(bounds.top), px(plan.width - bounds.right), px(plan.height - bounds.bottom))
 
     private fun view(item: PlanItem, plan: WidgetPlan): RemoteViews {
         val (layout, id) = when (item) {
@@ -60,16 +77,18 @@ class PlanRenderer(private val context: Context) {
             } to R.id.widget_text
         }
         return RemoteViews(context.packageName, layout).apply {
-            fun px(dp: Float) = (dp * density).roundToInt().coerceAtLeast(0)
-            val bounds = item.bounds
-            setViewPadding(id, px(bounds.left), px(bounds.top), px(plan.width - bounds.right), px(plan.height - bounds.bottom))
+            place(id, item.bounds, plan)
             when (item) {
                 is Fill -> {
                     setImageViewResource(id, shape(item))
                     tint(id, item.color)
                 }
                 is Icon -> {
-                    setImageViewResource(id, if (item.symbol == Symbol.CAKE) R.drawable.ic_cake else R.drawable.ic_event)
+                    setImageViewResource(id, when (item.symbol) {
+                        Symbol.CAKE -> R.drawable.ic_cake
+                        Symbol.EVENT -> R.drawable.ic_event
+                        Symbol.PERSON -> R.drawable.ic_person
+                    })
                     tint(id, item.color)
                 }
                 is Label -> {

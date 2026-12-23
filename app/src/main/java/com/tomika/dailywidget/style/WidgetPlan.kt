@@ -12,7 +12,7 @@ data class TextRun(val text: String, val look: TextLook)
 
 enum class Align { START, CENTER, END }
 enum class Corners { ALL, LEFT, TOP }
-enum class Symbol { CAKE, EVENT }
+enum class Symbol { CAKE, EVENT, PERSON }
 
 sealed interface PlanItem { val bounds: Bounds }
 data class Fill(override val bounds: Bounds, val color: Int, val radius: Int = 0, val corners: Corners = Corners.ALL) : PlanItem
@@ -26,8 +26,12 @@ data class Icon(override val bounds: Bounds, val symbol: Symbol, val color: Int)
 /** Where an element ended up, so that the live canvas can select it by touch. */
 data class Zone(val element: String, val bounds: Bounds)
 
+/** Where an item of the content ended up, so that tapping it can dismiss it. */
+data class Tap(val item: Upcoming, val bounds: Bounds)
+
 /** The finished drawing of one widget size in one color mode; items are painted in order. */
-class WidgetPlan(val width: Float, val height: Float, val items: List<PlanItem>, val zones: List<Zone>) {
+class WidgetPlan(val width: Float, val height: Float, val items: List<PlanItem>, val zones: List<Zone>,
+                 val taps: List<Tap> = emptyList()) {
     fun elementAt(x: Float, y: Float) = zones.lastOrNull { it.bounds.contains(x, y) }?.element
 }
 
@@ -35,11 +39,31 @@ class WidgetPlan(val width: Float, val height: Float, val items: List<PlanItem>,
 interface TextMeasurer {
     fun width(text: String, look: TextLook): Float
     fun lineHeight(look: TextLook): Float
+
+    /** The number of lines that one paragraph takes when its words are wrapped greedily. */
+    fun lines(text: String, look: TextLook, width: Float): Int {
+        var lines = 1
+        var line = ""
+        for (word in text.split(" ")) {
+            val longer = if (line.isEmpty()) word else "$line $word"
+            if (width(longer, look) <= width) { line = longer; continue }
+            if (line.isNotEmpty()) lines++
+            line = word
+            // Words longer than a line are broken anywhere.
+            while (line.length > 1 && width(line, look) > width) {
+                val part = (line.length - 1 downTo 1).firstOrNull { width(line.take(it), look) <= width } ?: 1
+                line = line.drop(part)
+                lines++
+            }
+        }
+        return lines
+    }
 }
 
 class PlanBuilder(private val width: Float, private val height: Float) {
     private val items = mutableListOf<PlanItem>()
     private val zones = mutableListOf<Zone>()
+    private val taps = mutableListOf<Tap>()
 
     private fun clip(b: Bounds): Bounds? = Bounds(b.left.coerceIn(0f, width), b.top.coerceIn(0f, height),
         b.right.coerceIn(0f, width), b.bottom.coerceIn(0f, height)).takeIf { it.width >= 1f && it.height >= 1f }
@@ -55,9 +79,13 @@ class PlanBuilder(private val width: Float, private val height: Float) {
     }
     fun icon(bounds: Bounds, symbol: Symbol, color: Int) { clip(bounds)?.let { items += Icon(it, symbol, color) } }
     fun zone(element: String, bounds: Bounds) { clip(bounds)?.let { zones += Zone(element, it) } }
-    fun build() = WidgetPlan(width, height, items, zones)
+    /** Call it wherever an [item] is drawn; the settings decide whether tapping it does anything. */
+    fun tap(item: Upcoming, bounds: Bounds) { if (item.id.isNotEmpty()) clip(bounds)?.let { taps += Tap(item, it) } }
+    fun build() = WidgetPlan(width, height, items, zones, taps)
 }
 
 /** Replaces the alpha channel with [percent]. */
 fun Int.withOpacity(percent: Int) = (this and 0x00FFFFFF) or ((percent.coerceIn(0, 100) * 255 + 50) / 100 shl 24)
+/** Past items step back behind what is still to come. */
+fun TextLook.dimmedIf(past: Boolean) = if (past) copy(color = color.withOpacity((color ushr 24) * 100 / 255 * 6 / 10)) else this
 fun Int.isLight() = (this shr 16 and 255) * .3f + (this shr 8 and 255) * .59f + (this and 255) * .11f > 160

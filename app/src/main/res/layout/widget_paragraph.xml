@@ -3,6 +3,8 @@
     android:id="@+id/widget_text"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:breakStrategy="simple"
     android:ellipsize="end"
     android:gravity="top|start"
+    android:hyphenationFrequency="none"
     android:includeFontPadding="false" />

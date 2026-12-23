@@ -24,11 +24,12 @@ object ClassicStyle : WidgetStyle {
         BirthdayDateStyle.entries.map { Choice(it, it.label) }, { it.name }) { BirthdayDateStyle.DATE }
     val date = Section(Elements.DATE, R.string.section_date, R.string.section_date, 16, bold = true, italic = false,
         extra = listOf(SharedOptions.datePattern))
-    val name = Section(Elements.NAME_DAY, R.string.section_nameday, R.string.section_nameday, 16, bold = false, italic = true)
+    val name = Section(Elements.NAME_DAY, R.string.section_nameday, R.string.section_nameday, 16, bold = false, italic = true,
+        extra = listOf(SharedOptions.nameDayKeep))
     val birthdays = Section(Elements.BIRTHDAYS, R.string.section_birthdays, R.string.tab_birthdays, 16, bold = false, italic = false,
-        extra = listOf(birthdayDates, SharedOptions.birthdayDays), source = BirthdaySource)
+        extra = listOf(birthdayDates, SharedOptions.birthdayDays, SharedOptions.birthdayKeep), source = BirthdaySource)
     val events = Section(Elements.EVENTS, R.string.section_events, R.string.tab_events, 14, bold = false, italic = false,
-        extra = listOf(SharedOptions.eventDays), source = EventSource)
+        extra = listOf(SharedOptions.eventDays, SharedOptions.eventKeep), source = EventSource)
     val sections = listOf(date, name, birthdays, events)
 
     override val palette = PaletteOption("palette", R.string.colors, listOf(Palettes.PLAIN) + Palettes.all,
@@ -97,25 +98,36 @@ object ClassicStyle : WidgetStyle {
         return panels.chunked(count)
     }
 
-    private fun content(s: Scene, section: Section): String {
+    private class Line(val text: String, val item: Upcoming? = null)
+
+    /** One line for each item. [capacity] lines fit, if none of them is wrapped. */
+    private fun content(s: Scene, section: Section, capacity: Int): List<Line> {
         val v = s.values
         val today = s.data.today
-        fun lines(source: WidgetDataSource<Feed>, missing: Message, empty: Message, line: (Upcoming) -> String): String =
+        fun day(item: Upcoming) = if (v[birthdayDates] == BirthdayDateStyle.DATE) s.texts.numeric(item.date) else s.texts.relative(today, item.date)
+        fun lines(source: WidgetDataSource<Feed>, missing: Message, empty: Message, text: (Upcoming) -> String): List<Line> =
             when (val feed = s.data[source.key]) {
-                Feed.PermissionMissing -> s.texts.message(missing)
-                is Feed.Ready -> if (feed.items.isEmpty()) s.texts.message(empty) else feed.items.joinToString("\n", transform = line)
-                null -> ""
+                Feed.PermissionMissing -> listOf(Line(s.texts.message(missing)))
+                is Feed.Ready -> if (feed.items.isEmpty()) listOf(Line(s.texts.message(empty))) else {
+                    // Everything that is still to come is passed on, so that the ellipsis shows when there is more.
+                    val shown = feed.items.fitting(capacity).filter { it.past }
+                    feed.items.filter { !it.past || it in shown }.map { Line(text(it), it) }
+                }
+                null -> emptyList()
             }
-        val text = when (section) {
-            date -> s.texts.pattern(today, v[SharedOptions.datePattern])
-            name -> s.data[NameDaySource.key].orEmpty().ifBlank { s.texts.message(Message.NO_NAME_DAY) }
-            birthdays -> lines(BirthdaySource, Message.CONTACTS_MISSING, Message.NO_BIRTHDAYS) {
-                val day = if (v[birthdayDates] == BirthdayDateStyle.DATE) s.texts.numeric(it.date) else s.texts.relative(today, it.date)
-                "$day · ${it.title}"
-            }
+        val lines = when (section) {
+            date -> listOf(Line(s.texts.pattern(today, v[SharedOptions.datePattern])))
+            name -> s.data[NameDaySource.key]?.let { days ->
+                listOfNotNull(days.today?.let {
+                    if (it.title.isBlank()) Line(s.texts.message(Message.NO_NAME_DAY)) else Line(it.title, it)
+                }) + days.past.reversed().map { Line("${day(it)} · ${it.title}", it) }
+            }.orEmpty()
+            birthdays -> lines(BirthdaySource, Message.CONTACTS_MISSING, Message.NO_BIRTHDAYS) { "${day(it)} · ${it.title}" }
             else -> lines(EventSource, Message.CALENDAR_MISSING, Message.NO_EVENTS) { "${s.texts.numeric(it.date)} - ${it.title}" }
         }
-        return v[section.prefix] + text + v[section.suffix]
+        return lines.mapIndexed { index, line ->
+            Line((if (index == 0) v[section.prefix] else "") + line.text + if (index == lines.lastIndex) v[section.suffix] else "", line.item)
+        }
     }
 
     override fun layout(scene: Scene): WidgetPlan {
@@ -147,20 +159,51 @@ object ClassicStyle : WidgetStyle {
         return if (line <= height) look else look.copy(sizeSp = max(1f, look.sizeSp * height / line))
     }
 
+    private class Part(val section: Section, val look: TextLook, val lines: List<Line>)
+
     private fun panel(s: Scene, out: PlanBuilder, panel: List<Section>, bounds: Bounds) {
-        val parts = panel.map { it to TextRun(content(s, it), fit(s, it.type.look(s), bounds.height)) }.filter { it.second.text.isNotEmpty() }
+        val parts = panel.map {
+            val look = fit(s, it.type.look(s), bounds.height)
+            Part(it, look, content(s, it, (bounds.height / s.measure.lineHeight(look)).toInt()))
+        }.filter { part -> part.lines.any { it.text.isNotEmpty() } }
         if (parts.isEmpty()) return
-        val widths = parts.map { (_, run) -> run.text.split("\n").maxOf { s.measure.width(it, run.look) } }
-        val space = s.measure.width("  ", parts.first().second.look)
-        val inline = parts.none { '\n' in it.second.text } && widths.sum() + space * (parts.size - 1) <= bounds.width
-        val runs = parts.flatMapIndexed { index, (_, run) ->
-            if (index == 0) listOf(run) else listOf(TextRun(if (inline) "  " else "\n", parts[index - 1].second.look), run)
+        val widths = parts.map { part -> part.lines.maxOf { s.measure.width(it.text, part.look) } }
+        val space = s.measure.width("  ", parts.first().look)
+        val inline = parts.all { it.lines.size == 1 } && widths.sum() + space * (parts.size - 1) <= bounds.width
+        val runs = parts.flatMapIndexed { index, part ->
+            val gap = if (index == 0) emptyList() else listOf(TextRun(if (inline) "  " else "\n", parts[index - 1].look))
+            gap + part.lines.flatMapIndexed { line, it ->
+                listOf(TextRun((if (line == 0) "" else "\n") + it.text, part.look.dimmedIf(it.item?.past == true)))
+            }
         }
-        val lineHeight = parts.maxOf { s.measure.lineHeight(it.second.look) }
-        out.paragraph(bounds, runs, (bounds.height / lineHeight).toInt().coerceAtLeast(1))
-        out.zone(parts.last().first.id, bounds)
-        if (parts.size == 2) out.zone(parts.first().first.id,
-            if (inline) bounds.copy(right = bounds.left + widths[0] + space / 2)
-            else bounds.copy(bottom = bounds.top + parts[0].second.text.split("\n").size * s.measure.lineHeight(parts[0].second.look)))
+        val maxLines = (bounds.height / parts.maxOf { s.measure.lineHeight(it.look) }).toInt().coerceAtLeast(1)
+        out.paragraph(bounds, runs, maxLines)
+
+        out.zone(parts.last().section.id, bounds)
+        if (inline) {
+            var x = bounds.left
+            parts.forEachIndexed { index, part ->
+                val area = bounds.copy(left = x, right = x + widths[index] + space / 2, bottom = bounds.top + s.measure.lineHeight(part.look))
+                if (parts.size == 2 && index == 0) out.zone(part.section.id, area.copy(bottom = bounds.bottom))
+                part.lines.single().item?.let { out.tap(it, area) }
+                x += widths[index] + space
+            }
+            return
+        }
+        // Follows the wrapping of the text view to find the place of each item.
+        var y = bounds.top
+        var used = 0
+        parts.forEachIndexed { index, part ->
+            val top = y
+            for (line in part.lines) {
+                if (used >= maxLines) break
+                val rows = minOf(s.measure.lines(line.text, part.look, bounds.width), maxLines - used)
+                val bottom = y + rows * s.measure.lineHeight(part.look)
+                line.item?.let { out.tap(it, bounds.copy(top = y, bottom = bottom)) }
+                used += rows
+                y = bottom
+            }
+            if (parts.size == 2 && index == 0) out.zone(part.section.id, bounds.copy(top = top, bottom = y))
+        }
     }
 }

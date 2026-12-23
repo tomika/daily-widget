@@ -7,24 +7,30 @@ import android.provider.CalendarContract
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
 import com.tomika.dailywidget.BirthdayUtils
+import com.tomika.dailywidget.DismissedItems
 import com.tomika.dailywidget.NameDayStore
 import com.tomika.dailywidget.R
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.MonthDay
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import java.time.temporal.TemporalAdjusters
+
+/** The circumstances of one refresh. Sources leave out the [dismissed] items. */
+class LoadRequest(val context: Context, val values: Values, val now: ZonedDateTime, val dismissed: Set<String>) {
+    val today: LocalDate = now.toLocalDate()
+}
 
 /** One kind of content. New content needs a source here and a style that asks for its [key]. */
 interface WidgetDataSource<T : Any> {
     val key: DataKey<T>
     val permission: String?
-    fun load(context: Context, values: Values, today: LocalDate): T
-    /** Shown in the configuration preview, without touching personal data. */
-    fun sample(context: Context, today: LocalDate): T
+    fun load(request: LoadRequest): T
 }
 
 fun WidgetDataSource<*>.permitted(context: Context) = permission.let {
@@ -32,90 +38,133 @@ fun WidgetDataSource<*>.permitted(context: Context) = permission.let {
 }
 
 object WidgetDataLoader {
-    fun load(context: Context, settings: WidgetSettings, today: LocalDate = LocalDate.now()): WidgetData {
-        val values = settings.resolve()
-        return WidgetData(today, settings.style.sources(values).associate { it.key to it.load(context, values, today) })
+    fun load(context: Context, settings: WidgetSettings, now: ZonedDateTime = ZonedDateTime.now()): WidgetData {
+        val request = LoadRequest(context, settings.resolve(), now, DismissedItems.load(context))
+        val content = settings.style.sources(request.values).associate { it.key to it.load(request) }
+        val midnight = request.today.plusDays(1).atStartOfDay(now.zone).toInstant()
+        return WidgetData(request.today, content,
+            content.values.mapNotNull { (it as? Feed.Ready)?.nextChange }.plus(midnight).min())
     }
 
-    fun sample(context: Context, names: Map<String, String>, today: LocalDate = LocalDate.now()) = WidgetData(today, mapOf(
-        NameDaySource.key to names[NameDaySource.key(today)].orEmpty(),
-        BirthdaySource.key to BirthdaySource.sample(context, today),
-        EventSource.key to EventSource.sample(context, today)))
+    /** Shown in the configuration preview, without touching personal data. */
+    fun sample(context: Context, settings: WidgetSettings, names: Map<String, String>, today: LocalDate = LocalDate.now()): WidgetData {
+        val values = settings.resolve()
+        return WidgetData(today, mapOf(
+            NameDaySource.key to NameDaySource.days(names, today, values[SharedOptions.nameDayKeep], emptySet()),
+            BirthdaySource.key to BirthdaySource.sample(context, values, today),
+            EventSource.key to EventSource.sample(context, values, today)))
+    }
 }
 
-/** Blank when the day has no entry. */
-object NameDaySource : WidgetDataSource<String> {
-    override val key = DataKey<String>("name_day")
+object NameDaySource : WidgetDataSource<NameDays> {
+    override val key = DataKey<NameDays>("name_day")
     override val permission: String? = null
     fun key(date: LocalDate) = MonthDay.from(date).toString().removePrefix("--")
-    override fun load(context: Context, values: Values, today: LocalDate) = NameDayStore.load(context)[key(today)].orEmpty()
-    override fun sample(context: Context, today: LocalDate) = load(context, WidgetSettings(ClassicStyle.id).resolve(), today)
+    override fun load(request: LoadRequest) = days(NameDayStore.load(request.context), request.today,
+        request.values[SharedOptions.nameDayKeep], request.dismissed)
+
+    internal fun days(names: Map<String, String>, today: LocalDate, keep: Int, dismissed: Set<String>): NameDays {
+        fun day(date: LocalDate) = Upcoming(UpcomingKind.NAME_DAY, date, names[key(date)].orEmpty(), past = date < today, id = "name:$date")
+            .takeIf { it.id !in dismissed }
+        return NameDays(day(today), (keep downTo 1).mapNotNull { day(today.minusDays(it.toLong())) }.filter { it.title.isNotBlank() })
+    }
 }
 
 object BirthdaySource : WidgetDataSource<Feed> {
     override val key = DataKey<Feed>("birthdays")
     override val permission = Manifest.permission.READ_CONTACTS
 
-    override fun load(context: Context, values: Values, today: LocalDate): Feed {
-        if (!permitted(context)) return Feed.PermissionMissing
-        val last = today.plusDays(values[SharedOptions.birthdayDays].toLong())
+    override fun load(request: LoadRequest): Feed {
+        if (!permitted(request.context)) return Feed.PermissionMissing
         val rows = mutableListOf<Upcoming>()
-        context.contentResolver.query(ContactsContract.Data.CONTENT_URI,
-            arrayOf(ContactsContract.CommonDataKinds.Event.START_DATE, ContactsContract.Data.DISPLAY_NAME),
+        request.context.contentResolver.query(ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Event.START_DATE, ContactsContract.Data.DISPLAY_NAME, ContactsContract.Data.LOOKUP_KEY),
             "${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?",
             arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
                 ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString()), null)?.use { cursor ->
             while (cursor.moveToNext()) {
                 val day = BirthdayUtils.parseMonthDay(cursor.getString(0) ?: continue) ?: continue
                 val name = cursor.getString(1) ?: continue
-                val next = BirthdayUtils.nextOccurrence(day, today)
-                if (!next.isAfter(last)) rows += Upcoming(UpcomingKind.BIRTHDAY, next, name)
+                item(day, name, cursor.getString(2).orEmpty(), request.today, request.values[SharedOptions.birthdayDays],
+                    request.values[SharedOptions.birthdayKeep])?.let { rows += it }
             }
         }
-        return Feed.Ready(rows.sortedBy { it.date })
+        return Feed.Ready(rows.filter { it.id !in request.dismissed }.sortedBy { it.date })
     }
 
-    override fun sample(context: Context, today: LocalDate): Feed = Feed.Ready(listOf(
-        Upcoming(UpcomingKind.BIRTHDAY, today.plusDays(1), context.getString(R.string.sample_birthday_name_one)),
-        Upcoming(UpcomingKind.BIRTHDAY, today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusDays(1),
-            context.getString(R.string.sample_birthday_name_two))))
+    internal fun item(day: MonthDay, name: String, contact: String, today: LocalDate, ahead: Int, keep: Int): Upcoming? {
+        val date = BirthdayUtils.nextOccurrence(day, today.minusDays(keep.toLong()))
+        if (date > today.plusDays(ahead.toLong())) return null
+        return Upcoming(UpcomingKind.BIRTHDAY, date, name, past = date < today, id = "birthday:$contact@$date")
+    }
+
+    fun sample(context: Context, values: Values, today: LocalDate): Feed {
+        fun birthday(date: LocalDate, name: Int) = Upcoming(UpcomingKind.BIRTHDAY, date, context.getString(name), past = date < today)
+        return Feed.Ready(listOfNotNull(
+            birthday(today.minusDays(1), R.string.sample_birthday_name_past).takeIf { values[SharedOptions.birthdayKeep] > 0 },
+            birthday(today.plusDays(1), R.string.sample_birthday_name_one),
+            birthday(today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusDays(1), R.string.sample_birthday_name_two)))
+    }
+}
+
+/** One occurrence of a calendar event, as the calendar provider stores it. */
+internal class EventInstance(val event: Long, val begin: Long, private val end: Long, val allDay: Boolean, val title: String) {
+    /** All-day events are stored as UTC days, so reading them in the local zone would shift them. */
+    fun start(zone: ZoneId): ZonedDateTime = Instant.ofEpochMilli(begin).atZone(if (allDay) ZoneOffset.UTC else zone)
+    fun end(zone: ZoneId): Instant = Instant.ofEpochMilli(end).let {
+        if (allDay) it.atZone(ZoneOffset.UTC).toLocalDate().atStartOfDay(zone).toInstant() else it
+    }
 }
 
 object EventSource : WidgetDataSource<Feed> {
     override val key = DataKey<Feed>("events")
     override val permission = Manifest.permission.READ_CALENDAR
 
-    override fun load(context: Context, values: Values, today: LocalDate): Feed {
-        if (!permitted(context)) return Feed.PermissionMissing
-        val zone = ZoneId.systemDefault()
-        val last = today.plusDays(values[SharedOptions.eventDays].toLong())
+    override fun load(request: LoadRequest): Feed {
+        if (!permitted(request.context)) return Feed.PermissionMissing
+        val zone = request.now.zone
+        val now = request.now.toInstant()
+        val keep = Duration.ofHours(request.values[SharedOptions.eventKeep].toLong())
+        val last = request.today.plusDays(request.values[SharedOptions.eventDays].toLong())
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
-            .appendPath(today.atStartOfDay(zone).toInstant().toEpochMilli().toString())
+            .appendPath((now - keep).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli().toString())
             .appendPath(last.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli().toString()).build()
-        val rows = mutableListOf<Upcoming>()
-        context.contentResolver.query(uri, arrayOf(CalendarContract.Instances.BEGIN, CalendarContract.Instances.END,
-            CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.TITLE), null, null,
+        val instances = mutableListOf<EventInstance>()
+        request.context.contentResolver.query(uri, arrayOf(CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.TITLE), null, null,
             CalendarContract.Instances.BEGIN + " ASC")?.use { cursor ->
-            while (cursor.moveToNext()) {
-                val title = cursor.getString(3) ?: continue
-                item(cursor.getLong(0), cursor.getLong(1), cursor.getInt(2) != 0, title, zone, today, last)?.let { rows += it }
-            }
+            while (cursor.moveToNext()) instances += EventInstance(cursor.getLong(0), cursor.getLong(1), cursor.getLong(2),
+                cursor.getInt(3) != 0, cursor.getString(4) ?: continue)
         }
-        return Feed.Ready(rows.sortedWith(compareBy({ it.date }, { it.time })))
+        return Feed.Ready(instances.mapNotNull { item(it, zone, now, keep, last) }.filter { it.id !in request.dismissed }
+            .sortedWith(compareBy({ it.date }, { it.time })), instances.mapNotNull { nextChange(it, zone, now, keep) }.minOrNull())
     }
 
-    /** All-day events are stored as UTC days, so reading them in the local zone would shift them. */
-    internal fun item(begin: Long, end: Long, allDay: Boolean, title: String, zone: ZoneId, today: LocalDate, last: LocalDate): Upcoming? {
-        val start = Instant.ofEpochMilli(begin).atZone(if (allDay) ZoneOffset.UTC else zone)
-        val date = start.toLocalDate()
-        if (date.isAfter(last)) return null
-        if (allDay && date.isBefore(today) && !Instant.ofEpochMilli(end).atZone(ZoneOffset.UTC).toLocalDate().isAfter(today)) return null
-        return if (date.isBefore(today)) Upcoming(UpcomingKind.EVENT, today, title)
-        else Upcoming(UpcomingKind.EVENT, date, title, if (allDay) null else start.toLocalTime())
+    /** Null when the event is too far ahead or has been over for longer than [keep]. */
+    internal fun item(instance: EventInstance, zone: ZoneId, now: Instant, keep: Duration, last: LocalDate): Upcoming? {
+        val start = instance.start(zone)
+        val end = instance.end(zone)
+        val today = now.atZone(zone).toLocalDate()
+        val first = start.toLocalDate()
+        if (first > last || end + keep <= now) return null
+        val past = end <= now
+        // Events of several days are listed today while they last, and under their last day afterwards.
+        val date = if (past) maxOf(first, end.minusMillis(1).atZone(zone).toLocalDate()) else maxOf(first, today)
+        return Upcoming(UpcomingKind.EVENT, date, instance.title, if (instance.allDay || date != first) null else start.toLocalTime(),
+            past, "event:${instance.event}@${instance.begin}")
     }
 
-    override fun sample(context: Context, today: LocalDate): Feed = Feed.Ready(listOf(
-        Upcoming(UpcomingKind.EVENT, today, context.getString(R.string.sample_event_one), LocalTime.of(17, 30)),
-        Upcoming(UpcomingKind.EVENT, today.plusDays(1), context.getString(R.string.sample_event_two), LocalTime.of(18, 0)),
-        Upcoming(UpcomingKind.EVENT, today.plusDays(4), context.getString(R.string.sample_event_three), LocalTime.of(9, 0))))
+    /** An event changes when it ends, and again when it disappears. */
+    internal fun nextChange(instance: EventInstance, zone: ZoneId, now: Instant, keep: Duration): Instant? =
+        instance.end(zone).let { end -> listOf(end, end + keep).filter { it > now }.minOrNull() }
+
+    fun sample(context: Context, values: Values, today: LocalDate): Feed {
+        fun event(date: LocalDate, title: Int, hour: Int, minute: Int = 0, past: Boolean = false) =
+            Upcoming(UpcomingKind.EVENT, date, context.getString(title), LocalTime.of(hour, minute), past)
+        return Feed.Ready(listOfNotNull(
+            event(today, R.string.sample_event_past, 7, past = true).takeIf { values[SharedOptions.eventKeep] > 0 },
+            event(today, R.string.sample_event_one, 17, 30),
+            event(today.plusDays(1), R.string.sample_event_two, 18),
+            event(today.plusDays(4), R.string.sample_event_three, 9)))
+    }
 }

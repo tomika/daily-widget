@@ -82,6 +82,8 @@ class ConfigPanelTest {
             expand(string(it.label))
             snapshot("settings-${it.id}")
         }
+        expand(string(R.string.dismiss_on_tap))
+        snapshot("settings-dismiss")
         click(string(R.string.back))
         assertNotNull(find(string(R.string.all_settings)))
     }

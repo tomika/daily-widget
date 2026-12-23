@@ -1,5 +1,6 @@
 package com.tomika.dailywidget.style
 
+import com.tomika.dailywidget.style.Samples.tappable
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.random.Random
@@ -74,6 +75,50 @@ class ModularStyleTest {
             val texts = settings.plan(width, height).texts
             assertTrue("${settings.styleId} $width×$height $texts", texts.any { it.startsWith("Karácsonyi") || it.startsWith("Anna") })
         } }
+    }
+
+    private fun withPast() = Samples.data(Feed.Ready((listOf(Samples.pastBirthday) + Samples.birthdays).tappable()),
+        Feed.Ready((listOf(Samples.pastEvent) + Samples.events).tappable()),
+        pastNames = listOf(Upcoming(UpcomingKind.NAME_DAY, Samples.today.minusDays(1), "Zénó", past = true, id = "Zénó")))
+
+    @Test fun pastItemsAreDimmedAndNeverPushOutWhatIsToCome() {
+        val list = listOf(Samples.pastBirthday, Samples.pastEvent) + Samples.events
+        assertEquals(listOf("Karácsonyi vásár"), list.fitting(1).map { it.title })
+        assertEquals(listOf("Reggeli edzés", "Karácsonyi vásár"), list.fitting(2).map { it.title })
+        assertEquals(list, list.fitting(5))
+        assertEquals(listOf(Samples.pastBirthday), listOf(Samples.pastBirthday).fitting(1))
+        listOf(sheet, agenda, floating).forEach { settings ->
+            assertFalse(settings.plan(358, 90, withPast()).texts.any { it.startsWith("Zsófi") || it.startsWith("Reggeli") })
+            val plan = settings.plan(420, 400, withPast())
+            fun alpha(start: String) = plan.labels.first { it.text.startsWith(start) }.runs.first().look.color ushr 24
+            listOf("Zsófi", "Zénó", "Reggeli").forEach { assertEquals(it, 153, alpha(it)) }
+            assertEquals(255, alpha("Anna"))
+        }
+    }
+
+    @Test fun everyShownItemCanBeTappedExactlyWhereItIsDrawn() {
+        for (settings in listOf(sheet, agenda, floating)) for ((width, height) in listOf(420 to 400, 358 to 170, 358 to 90, 170 to 170, 80 to 80)) {
+            val plan = settings.plan(width, height, withPast())
+            assertTrue(plan.taps.isNotEmpty())
+            plan.taps.forEach { (item, area) ->
+                val title = plan.labels.filter { it.text.startsWith(item.title.take(4)) || item.id == "name" && it.text == "Viktória" }
+                assertTrue("${settings.styleId} $width×$height $item", title.any {
+                    area.contains(it.bounds.left, (it.bounds.top + it.bounds.bottom) / 2) })
+            }
+            for (a in plan.taps) for (b in plan.taps) if (a !== b) assertTrue("$a $b",
+                minOf(a.bounds.right, b.bounds.right) - maxOf(a.bounds.left, b.bounds.left) < .1f ||
+                    minOf(a.bounds.bottom, b.bounds.bottom) - maxOf(a.bounds.top, b.bounds.top) < .1f)
+        }
+        // Items without an identity, such as the samples of the preview, do not react.
+        assertEquals(listOf("name"), sheet.plan(420, 400).taps.map { it.item.id })
+    }
+
+    @Test fun aDismissedNameDayLeavesNoGap() {
+        val data = WidgetData(Samples.today, mapOf(NameDaySource.key to NameDays(null)))
+        listOf(sheet, agenda, floating).forEach { settings ->
+            val plan = settings.plan(358, 170, data)
+            assertTrue(plan.zones.none { it.element == Elements.NAME_DAY } && plan.taps.isEmpty())
+        }
     }
 
     @Test fun hiddenElementsLeaveNoTraceAndAreNotQueried() {

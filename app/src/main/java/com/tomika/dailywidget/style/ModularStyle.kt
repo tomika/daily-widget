@@ -26,7 +26,7 @@ class ModularStyle private constructor(override val id: String, override val lab
         listOf(R.string.list_separate, R.string.list_by_day, R.string.list_columns)) { preset.list }
     val spacing = choice("spacing", R.string.spacing, Spacing.entries,
         listOf(R.string.spacing_compact, R.string.spacing_normal, R.string.spacing_airy)) { Spacing.NORMAL }
-    val firstList = choice("first", R.string.first_list, UpcomingKind.entries,
+    val firstList = choice("first", R.string.first_list, listOf(UpcomingKind.BIRTHDAY, UpcomingKind.EVENT),
         listOf(R.string.section_birthdays, R.string.section_events), Traits(advanced = true)) { UpcomingKind.BIRTHDAY }
     private val sideMargin: (Values) -> Int = { if (bare(it)) 0 else 14 }
     private val edgeMargin: (Values) -> Int = { if (bare(it)) 4 else it[spacing].padding }
@@ -93,11 +93,11 @@ class ModularStyle private constructor(override val id: String, override val lab
         ElementSpec(Elements.DATE, R.string.section_date, R.string.section_date, listOf(dateForm) + date.settings +
             listOf(dateFill, dateOpacity, SharedOptions.datePattern, datePrefix, dateSuffix), dateOn),
         ElementSpec(Elements.NAME_DAY, R.string.section_nameday, R.string.section_nameday, listOf(nameForm) + name.settings +
-            listOf(nameFill, nameOpacity, namePrefix, nameSuffix), nameOn),
+            listOf(nameFill, nameOpacity, SharedOptions.nameDayKeep, namePrefix, nameSuffix), nameOn),
         ElementSpec(Elements.BIRTHDAYS, R.string.section_birthdays, R.string.tab_birthdays, birthdays.settings +
-            listOf(birthdayFill, birthdayOpacity, birthdayDates, SharedOptions.birthdayDays), birthdaysOn, BirthdaySource),
+            listOf(birthdayFill, birthdayOpacity, birthdayDates, SharedOptions.birthdayDays, SharedOptions.birthdayKeep), birthdaysOn, BirthdaySource),
         ElementSpec(Elements.EVENTS, R.string.section_events, R.string.tab_events, events.settings +
-            listOf(eventFill, eventOpacity, SharedOptions.eventDays), eventsOn, EventSource),
+            listOf(eventFill, eventOpacity, SharedOptions.eventDays, SharedOptions.eventKeep), eventsOn, EventSource),
         ElementSpec(Elements.BACKGROUND, R.string.element_background, R.string.element_background,
             listOf(background, backgroundOpacity, radius, rule))
     )
@@ -126,8 +126,9 @@ class ModularStyle private constructor(override val id: String, override val lab
         private val gap = v[spacing].gap
         private val shadow = v[backgroundOpacity] < 40 && tones.ink.isLight()
         private val block = v[dateOn] && v[dateForm] == DateForm.BLOCK
-        private val names = s.data[NameDaySource.key]?.ifBlank { s.texts.message(Message.NO_NAME_DAY) }
-            ?.let { v[namePrefix] + it + v[nameSuffix] }.takeIf { v[nameOn] }
+        private val nameDays = s.data[NameDaySource.key].takeIf { v[nameOn] }
+        private val names = nameDays?.today?.title?.ifBlank { s.texts.message(Message.NO_NAME_DAY) }
+            ?.let { v[namePrefix] + it + v[nameSuffix] }
         private val icon = 16f
 
         fun compose(): WidgetPlan {
@@ -208,9 +209,12 @@ class ModularStyle private constructor(override val id: String, override val lab
                 val bounds = Bounds(area.left, y + lineHeight * DIGITS, area.right, y + lineHeight * DIGITS + nameHeight)
                 out.label(bounds, name.first, nameLook, Align.CENTER, shadow)
                 out.zone(Elements.NAME_DAY, bounds)
+                tapName(bounds)
             }
             return out.build()
         }
+
+        private fun tapName(bounds: Bounds) { nameDays?.today?.takeIf { it.title.isNotBlank() }?.let { out.tap(it, bounds) } }
 
         private inner class Piece(val element: String, val text: String, val look: TextLook, val chip: Boolean = false) {
             val height = s.measure.lineHeight(look) + if (chip) 6 else 0
@@ -222,6 +226,7 @@ class ModularStyle private constructor(override val id: String, override val lab
                 out.label(if (chip) Bounds(bounds.left + 12, bounds.top, bounds.right - 11, bounds.bottom) else bounds, text, look,
                     shadow = shadow && !chip)
                 out.zone(element, bounds)
+                if (element == Elements.NAME_DAY) tapName(bounds)
             }
         }
 
@@ -277,18 +282,25 @@ class ModularStyle private constructor(override val id: String, override val lab
         private inner class Row(val item: Upcoming?, val element: String, val title: String, val shortTitle: String,
                                 val time: String, val day: String = "", private val shortTime: String = time) {
             fun brief() = Row(item, element, title, shortTitle, shortTime, day)
-            val type = if (element == Elements.BIRTHDAYS) birthdays else events
-            val opacity = v[if (element == Elements.BIRTHDAYS) birthdayOpacity else eventOpacity]
-            val fill get() = s.color(if (element == Elements.BIRTHDAYS) birthdayFill else eventFill).withOpacity(opacity)
-            val look = type.look(s)
+            // Name days of earlier days look like birthdays.
+            val event = element == Elements.EVENTS
+            val past = item?.past == true
+            val type = if (event) events else birthdays
+            val opacity = v[if (event) eventOpacity else birthdayOpacity]
+            val fill get() = s.color(if (event) eventFill else birthdayFill).withOpacity(opacity)
+            val look = type.look(s).dimmedIf(past)
             val side = look.copy(sizeSp = max(10f, look.sizeSp - 1))
             /** The palette tints the icons until the text gets a color of its own. */
-            val iconColor get() = if (s.color(type.color) == tones.ink) tones.icon else s.color(type.color)
+            val iconColor get() = look.copy(color = if (s.color(type.color) == tones.ink) tones.icon else s.color(type.color)).dimmedIf(past).color
+            val symbol get() = when (element) {
+                Elements.EVENTS -> Symbol.EVENT
+                Elements.NAME_DAY -> Symbol.PERSON
+                else -> Symbol.CAKE
+            }
         }
 
         private fun row(item: Upcoming, byDay: Boolean, compact: Boolean = false): Row {
-            val birthday = item.kind == UpcomingKind.BIRTHDAY
-            val near = if (birthday && v[birthdayDates] == BirthdayDateStyle.DATE) s.texts.numeric(item.date)
+            val near = if (item.kind != UpcomingKind.EVENT && v[birthdayDates] == BirthdayDateStyle.DATE) s.texts.numeric(item.date)
                 else s.texts.near(today, item.date)
             val time = item.time?.let(s.texts::time)
             val whenText = when {
@@ -296,20 +308,25 @@ class ModularStyle private constructor(override val id: String, override val lab
                 compact -> if (item.date == today && time != null) time else near
                 else -> listOfNotNull(near, time).joinToString(" ")
             }
-            val full = if (birthday) s.texts.birthday(item.title) else item.title
+            val (element, full) = when (item.kind) {
+                UpcomingKind.BIRTHDAY -> Elements.BIRTHDAYS to s.texts.birthday(item.title)
+                UpcomingKind.NAME_DAY -> Elements.NAME_DAY to s.texts.nameDay(item.title)
+                UpcomingKind.EVENT -> Elements.EVENTS to item.title
+            }
             val brief = when {
                 byDay || compact || time == null -> whenText
                 item.date == today -> time
-                item.date < today.plusDays(7) -> s.texts.weekdayShort(item.date) + " " + time
+                item.date > today && item.date < today.plusDays(7) -> s.texts.weekdayShort(item.date) + " " + time
                 else -> near
             }
-            return Row(item, if (birthday) Elements.BIRTHDAYS else Elements.EVENTS, full, item.title, whenText,
+            return Row(item, element, full, item.title, whenText,
                 if (byDay) s.texts.dayTitle(today, item.date) else "", brief)
         }
 
         private fun feed(source: WidgetDataSource<Feed>, on: Boolean) =
             if (on) (s.data[source.key] as? Feed.Ready)?.items.orEmpty() else emptyList()
-        private val birthdayItems = feed(BirthdaySource, v[birthdaysOn])
+        /** Birthdays, and name days that are over. */
+        private val birthdayItems = (nameDays?.past.orEmpty() + feed(BirthdaySource, v[birthdaysOn])).sortedBy { it.date }
         private val eventItems = feed(EventSource, v[eventsOn])
         private val merged = (birthdayItems + eventItems).sortedWith(compareBy({ it.date }, { it.time }))
 
@@ -349,11 +366,11 @@ class ModularStyle private constructor(override val id: String, override val lab
             val left = capacity - noted.size
             val byDay = v[list] == ListForm.BY_DAY && body.width >= 170
             val sides = if (columns) listOf(birthdayItems, eventItems).let { if (birthdaysFirst()) it else it.reversed() }
-                .map { side -> side.take(left).map { row(it, false, true) } } else emptyList()
+                .map { side -> side.fitting(left).map { row(it, false, true) } } else emptyList()
             val rows = brief(noted + when {
                 columns -> emptyList()
-                byDay -> merged.take(left).map { row(it, true) }
-                v[list] == ListForm.BY_DAY -> merged.take(left).map { row(it, false) }
+                byDay -> merged.fitting(left).map { row(it, true) }
+                v[list] == ListForm.BY_DAY -> merged.fitting(left).map { row(it, false) }
                 else -> separate(left).map { row(it, false) }
             }, body.width)
             val count = rows.size + (sides.maxOfOrNull { it.size } ?: 0)
@@ -392,15 +409,15 @@ class ModularStyle private constructor(override val id: String, override val lab
 
         /** Neither list may push the other one out while there is room for both. */
         private fun separate(count: Int): List<Upcoming> {
-            if (count <= 1) return merged.take(count)
+            if (count <= 1) return merged.fitting(count)
             val reserved = min(birthdayItems.size, if (count >= 4) 2 else 1)
-            val shownEvents = eventItems.take(count - reserved)
-            val shownBirthdays = birthdayItems.take(count - shownEvents.size)
+            val shownEvents = eventItems.fitting(count - reserved)
+            val shownBirthdays = birthdayItems.fitting(count - shownEvents.size)
             return if (birthdaysFirst()) shownBirthdays + shownEvents else shownEvents + shownBirthdays
         }
 
         private fun rowHeight(): Float {
-            val types = listOfNotNull(birthdays.takeIf { v[birthdaysOn] }, events.takeIf { v[eventsOn] })
+            val types = listOfNotNull(birthdays.takeIf { v[birthdaysOn] || birthdayItems.isNotEmpty() }, events.takeIf { v[eventsOn] })
             val text = types.maxOfOrNull { s.measure.lineHeight(it.look(s)) } ?: 0f
             val filled = v[birthdaysOn] && v[birthdayOpacity] > 0 || v[eventsOn] && v[eventOpacity] > 0
             return max(text, icon) + if (filled) 12 else 5
@@ -430,7 +447,7 @@ class ModularStyle private constructor(override val id: String, override val lab
             var right = box.right - inset
             if (icons && row.item != null) {
                 val top = (box.top + box.bottom - icon) / 2
-                out.icon(Bounds(x, top, x + icon, top + icon), if (row.element == Elements.BIRTHDAYS) Symbol.CAKE else Symbol.EVENT, row.iconColor)
+                out.icon(Bounds(x, top, x + icon, top + icon), row.symbol, row.iconColor)
                 x += icon + 8
             }
             if (row.time.isNotEmpty()) {
@@ -447,12 +464,14 @@ class ModularStyle private constructor(override val id: String, override val lab
             val title = if (!leading && s.measure.width(row.title, row.look) <= right - x) row.title else row.shortTitle
             if (right - x >= 12) out.label(Bounds(x, box.top, right, box.bottom), title, row.look, shadow = shadow)
             out.zone(row.element, box)
+            // The gaps between the rows belong to them, which makes them easier to hit.
+            row.item?.let { out.tap(it, box.copy(top = box.top - gap / 2, bottom = box.bottom + gap / 2)) }
         }
 
         /** One cell high: the heading at the left and the next thing to come at the right, or below when that is too narrow. */
         private fun strip(body: Bounds) {
             val head = heading(body.width)
-            val next = notes().firstOrNull() ?: merged.firstOrNull()?.let { row(it, false) }
+            val next = notes().firstOrNull() ?: merged.fitting(1).firstOrNull()?.let { row(it, false) }
             val headWidth = min(head.width, if (next == null) body.width else body.width * .55f)
             val space = if (head.lines.isEmpty()) 0f else 16f
             val free = body.width - headWidth - space
@@ -482,6 +501,7 @@ class ModularStyle private constructor(override val id: String, override val lab
                 y += heights[index]
             }
             out.zone(next.element, box)
+            next.item?.let { out.tap(it, box) }
         }
 
         /** The largest look, up to its chosen size, that fits the space. */

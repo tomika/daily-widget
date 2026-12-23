@@ -11,4 +11,13 @@
         <item name="android:windowBackground">@color/ui_ground</item>
         <item name="android:textColorPrimary">@color/ui_ink</item>
     </style>
+
+    <!-- Only the dialog is visible, over the home screen. -->
+    <style name="Theme.DailyWidget.Dismiss">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

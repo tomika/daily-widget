@@ -2,9 +2,11 @@ package com.tomika.dailywidget.style
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.MonthDay
 import java.time.ZoneId
 import java.time.ZoneOffset
 
@@ -109,19 +111,79 @@ class WidgetSettingsTest {
         }
     }
 
+    private val zone = ZoneId.of("Europe/Budapest")
+    private val today = LocalDate.of(2026, 12, 23)
+    private fun day(offset: Long) = today.plusDays(offset).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    private fun at(time: LocalDateTime) = time.atZone(zone).toInstant()
+    private fun instance(begin: LocalDateTime, end: LocalDateTime) =
+        EventInstance(7, at(begin).toEpochMilli(), at(end).toEpochMilli(), false, "X")
+    private fun item(instance: EventInstance, now: LocalDateTime = today.atTime(12, 0), keep: Long = 0) =
+        EventSource.item(instance, zone, at(now), Duration.ofHours(keep), today.plusDays(7))
+    private fun event(date: LocalDate, instance: EventInstance, time: LocalTime? = null, past: Boolean = false) =
+        Upcoming(UpcomingKind.EVENT, date, "X", time, past, "event:7@${instance.begin}")
+
     @Test fun calendarInstancesKeepTheirLocalDay() {
-        val zone = ZoneId.of("Europe/Budapest")
-        val today = LocalDate.of(2026, 12, 23)
-        fun day(offset: Long) = today.plusDays(offset).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        fun at(time: LocalDateTime) = time.atZone(zone).toInstant().toEpochMilli()
-        fun item(begin: Long, end: Long, allDay: Boolean) = EventSource.item(begin, end, allDay, "X", zone, today, today.plusDays(7))
-        // Yesterday's all-day event ends at 01:00 local time, and must not linger today.
-        assertNull(item(day(-1), day(0), true))
-        assertEquals(Upcoming(UpcomingKind.EVENT, today, "X"), item(day(0), day(1), true))
-        assertEquals(Upcoming(UpcomingKind.EVENT, today, "X"), item(day(-2), day(3), true))
-        assertNull(item(day(8), day(9), true))
-        assertEquals(LocalTime.of(17, 30), item(at(today.atTime(17, 30)), at(today.atTime(19, 0)), false)?.time)
-        assertEquals(Upcoming(UpcomingKind.EVENT, today, "X"), item(at(today.minusDays(1).atTime(22, 0)), at(today.atTime(3, 0)), false))
+        fun allDay(from: Long, to: Long) = EventInstance(7, day(from), day(to), true, "X")
+        // In UTC yesterday's all-day event ends at 01:00 local time, but it must not linger today.
+        assertNull(item(allDay(-1, 0), today.atTime(0, 30)))
+        assertEquals(event(today, allDay(0, 1)), item(allDay(0, 1), today.atTime(23, 59)))
+        assertEquals(event(today, allDay(-2, 3)), item(allDay(-2, 3)))
+        assertNull(item(allDay(8, 9)))
+        val evening = instance(today.atTime(17, 30), today.atTime(19, 0))
+        assertEquals(event(today, evening, LocalTime.of(17, 30)), item(evening))
+        val night = instance(today.minusDays(1).atTime(22, 0), today.atTime(14, 0))
+        assertEquals(event(today, night), item(night))
+    }
+
+    @Test fun eventsDisappearWhenTheirTimeAfterTheEndIsOver() {
+        val morning = instance(today.atTime(8, 0), today.atTime(9, 0))
+        assertEquals(event(today, morning, LocalTime.of(8, 0)), item(morning, today.atTime(8, 59)))
+        assertNull(item(morning, today.atTime(9, 0)))
+        assertEquals(event(today, morning, LocalTime.of(8, 0), past = true), item(morning, today.atTime(9, 0), keep = 3))
+        assertNull(item(morning, today.atTime(12, 0), keep = 3))
+        val yesterday = instance(today.minusDays(1).atTime(20, 0), today.minusDays(1).atTime(21, 0))
+        assertEquals(event(today.minusDays(1), yesterday, LocalTime.of(20, 0), past = true), item(yesterday, keep = 24))
+        val trip = EventInstance(7, day(-4), day(-1), true, "X")
+        assertEquals(event(today.minusDays(2), trip, past = true), item(trip, keep = 48))
+    }
+
+    @Test fun theNextRefreshIsAtTheEndAndAtTheDisappearanceOfAnEvent() {
+        val morning = instance(today.atTime(8, 0), today.atTime(9, 0))
+        fun next(hour: Int, keep: Long) = EventSource.nextChange(morning, zone, at(today.atTime(hour, 0)), Duration.ofHours(keep))
+        assertEquals(at(today.atTime(9, 0)), next(8, 3))
+        assertEquals(at(today.atTime(12, 0)), next(9, 3))
+        assertNull(next(12, 3))
+        assertNull(next(9, 0))
+    }
+
+    @Test fun birthdaysStayForTheChosenDays() {
+        fun birthday(offset: Long, keep: Int = 2) =
+            BirthdaySource.item(MonthDay.from(today.plusDays(offset)), "Anna", "key", today, 7, keep)?.let { it.date to it.past }
+        assertEquals(today.minusDays(2) to true, birthday(-2))
+        assertNull(birthday(-3))
+        assertNull(birthday(-1, keep = 0))
+        assertEquals(today to false, birthday(0))
+        assertEquals(today.plusDays(7) to false, birthday(7))
+        assertNull(birthday(8))
+        val newYear = LocalDate.of(2027, 1, 1)
+        assertEquals(LocalDate.of(2026, 12, 31), BirthdaySource.item(MonthDay.of(12, 31), "Anna", "key", newYear, 7, 2)?.date)
+    }
+
+    @Test fun nameDaysChangeAtMidnightUnlessTheyAreKept() {
+        val names = mapOf("12-23" to "Viktória", "12-22" to "Zénó", "12-20" to "Teofil")
+        assertEquals(NameDays(Upcoming(UpcomingKind.NAME_DAY, today, "Viktória", id = "name:2026-12-23")),
+            NameDaySource.days(names, today, 0, emptySet()))
+        assertEquals(listOf("Teofil", "Zénó"), NameDaySource.days(names, today, 3, emptySet()).past.map { it.title })
+        val dismissed = NameDaySource.days(names, today, 3, setOf("name:2026-12-23", "name:2026-12-22"))
+        assertNull(dismissed.today)
+        assertEquals(listOf("Teofil"), dismissed.past.map { it.title })
+    }
+
+    @Test fun lingeringAndDismissalStartWithTheRequestedDefaults() {
+        val values = base.resolve()
+        assertEquals(listOf(0, 2, 0), listOf(SharedOptions.nameDayKeep, SharedOptions.birthdayKeep, SharedOptions.eventKeep).map { values[it] })
+        assertEquals(DismissMode.ASK, values[SharedOptions.dismissMode(Samples.pastBirthday)])
+        assertEquals(DismissMode.NEVER, values[SharedOptions.dismissMode(Samples.birthdays.first())])
     }
 
     @Test fun opacityReplacesTheAlphaChannel() {

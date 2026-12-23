@@ -8,13 +8,14 @@ import android.content.Intent
 class DailyWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == Intent.ACTION_LOCALE_CHANGED) {
-            val pending = goAsync()
-            Thread {
-                try { WidgetUpdater.refreshAll(context) } finally { pending.finish() }
-            }.start()
+        when (intent.action) {
+            RefreshAlarm.ACTION, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED ->
+                refreshInBackground(context)
         }
     }
+
+    /** The last widget was removed. */
+    override fun onDisabled(context: Context) = RefreshAlarm.cancel(context)
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { appWidgetId ->

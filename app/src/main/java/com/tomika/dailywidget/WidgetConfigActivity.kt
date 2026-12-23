@@ -304,7 +304,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         val width = columns * CELL_WIDTH - CELL_GAP
         val height = rows * CELL_HEIGHT - CELL_GAP
         area.removeAllViews()
-        val widget = WidgetPreview(this, draft, WidgetDataLoader.sample(this, names), width, height, dark, element) { select(it) }
+        val widget = WidgetPreview(this, draft, WidgetDataLoader.sample(this, draft, names), width, height, dark, element) { select(it) }
         area.addView(ScaledPreviewLayout(this, width, height, (area.height / resources.displayMetrics.density).toInt()).apply { addView(widget) },
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
@@ -379,7 +379,7 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     private fun styles(): View {
         val row = ui.row(12)
-        val data = WidgetDataLoader.sample(this, names)
+        val data = WidgetDataLoader.sample(this, draft, names)
         WidgetStyles.all.forEach { style ->
             val chosen = style == draft.style
             val name = ui.string(style.label)
@@ -452,8 +452,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             setPadding(0, ui.dp(14), 0, ui.dp(4))
             ViewCompat.setAccessibilityHeading(this, true)
         })
-        group(R.string.group_look)
-        draft.style.elements.forEach { spec ->
+        fun element(spec: ElementSpec) {
             val open = expanded == spec.id
             val summary = if (spec.id == Elements.STYLE) ui.string(draft.style.label) else controls.summary(spec)
             list.addView(ui.row(8).apply {
@@ -470,10 +469,18 @@ class WidgetConfigActivity : AppCompatActivity() {
                     permissionRow(spec)?.let(::addView)
                     controls.add(this, spec, advanced = true)
                     if (spec.id == Elements.STYLE) resetButton()?.let(::addView)
+                    if (spec.id == Elements.DISMISS) {
+                        addView(ui.caption(ui.string(R.string.dismiss_explanation)))
+                        restoreButton()?.let(::addView)
+                    }
                 })
             }
             list.addView(line())
         }
+        group(R.string.group_look)
+        draft.style.elements.forEach(::element)
+        group(R.string.group_behavior)
+        element(SharedOptions.dismissal)
         group(R.string.group_data)
         list.addView(entry(ui.string(R.string.name_days), ui.string(R.string.name_days_hint), R.drawable.ic_next) { show(Screen.NAMES) })
         draft.style.elements.filter { it.source?.permission != null }.forEach { spec ->
@@ -504,6 +511,20 @@ class WidgetConfigActivity : AppCompatActivity() {
         })
         sheetScroll = ui.scroll(list)
         panel.addView(sheetScroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+    }
+
+    /** Works at once, because dismissing is not part of the draft either. */
+    private fun restoreButton(): View? {
+        val count = DismissedItems.load(this).size
+        return if (count == 0) null else ui.button(ui.string(R.string.restore_dismissed, count)) {
+            backgroundTask({
+                DismissedItems.clear(this)
+                WidgetUpdater.refreshAll(this)
+            }) {
+                notice(R.string.restored_notice)
+                render(keepScroll = true)
+            }
+        }
     }
 
     private fun entry(title: String, detail: String, icon: Int, action: () -> Unit) = ui.row(12).apply {

@@ -30,6 +30,8 @@ class ResourceTexts(private val context: Context) : WidgetTexts {
         DatePatterns.format(date, pattern, context.getString(R.string.default_date_pattern), locale)
 
     override fun near(today: LocalDate, date: LocalDate) = when (ChronoUnit.DAYS.between(today, date)) {
+        -2L -> context.getString(R.string.relative_day_before_yesterday)
+        -1L -> context.getString(R.string.relative_yesterday)
         0L -> context.getString(R.string.relative_today)
         1L -> context.getString(R.string.relative_tomorrow)
         in 2L..6L -> context.resources.getStringArray(R.array.relative_weekdays)[date.dayOfWeek.value - 1]
@@ -41,7 +43,7 @@ class ResourceTexts(private val context: Context) : WidgetTexts {
 
     override fun relative(today: LocalDate, date: LocalDate): String {
         val days = ChronoUnit.DAYS.between(today, date)
-        if (days < 0) return numeric(date)
+        if (days < -2) return numeric(date)
         if (days < 2) return near(today, date)
         if (days == 2L) return context.getString(R.string.relative_day_after_tomorrow)
         val weekday = context.resources.getStringArray(R.array.relative_weekdays)[date.dayOfWeek.value - 1]
@@ -56,6 +58,7 @@ class ResourceTexts(private val context: Context) : WidgetTexts {
     override fun time(time: LocalTime): String =
         time.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm a", locale))
     override fun birthday(name: String): String = context.getString(R.string.birthday_of, name)
+    override fun nameDay(name: String): String = context.getString(R.string.name_day_of, name)
     override fun message(message: Message): String = context.getString(when (message) {
         Message.NO_NAME_DAY -> R.string.no_name_day
         Message.NO_BIRTHDAYS -> R.string.no_birthdays

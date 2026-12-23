@@ -46,6 +46,17 @@ class WidgetStorageTest {
         assertEquals(emptyMap<String, String>(), NameDayStore.load(context))
     }
 
+    @Test fun dismissedItemsAreRememberedAndCanBeBroughtBack() {
+        val today = LocalDate.of(2026, 12, 23)
+        DismissedItems.clear(context)
+        DismissedItems.add(context, "event:1@2", today.minusDays(500))
+        DismissedItems.add(context, "birthday:key@2026-12-22", today)
+        // The oldest ones are forgotten; they cannot be listed any more.
+        assertEquals(setOf("birthday:key@2026-12-22"), DismissedItems.load(context))
+        DismissedItems.clear(context)
+        assertEquals(emptySet<String>(), DismissedItems.load(context))
+    }
+
     @Test fun textsFollowTheLanguage() {
         val en = ResourceTexts(localized("en"))
         val hu = ResourceTexts(localized("hu"))
@@ -59,6 +70,9 @@ class WidgetStorageTest {
         assertEquals("next Tuesday", en.relative(today, today.plusWeeks(1)))
         assertEquals("jövő hét kedden", hu.relative(today, today.plusWeeks(1)))
         assertEquals("Sep 16", en.numeric(today.plusDays(1)))
+        assertEquals("tegnap", hu.near(today, today.minusDays(1)))
+        assertEquals("tegnapelőtt", hu.relative(today, today.minusDays(2)))
+        assertEquals("Sep 12", en.near(today, today.minusDays(3)))
         assertEquals("csütörtökön", hu.near(today, today.plusDays(2)))
         assertEquals("Csütörtök", hu.dayTitle(today, today.plusDays(2)))
         val error = runCatching { NameDayStore.importFile("wrong") }.exceptionOrNull() as NameDayImportException

@@ -22,6 +22,7 @@ import com.tomika.dailywidget.style.Option
 import com.tomika.dailywidget.style.OrderOption
 import com.tomika.dailywidget.style.PaletteOption
 import com.tomika.dailywidget.style.Setting
+import com.tomika.dailywidget.style.SharedOptions
 import com.tomika.dailywidget.style.TextOption
 import com.tomika.dailywidget.style.ToggleOption
 import com.tomika.dailywidget.style.Values
@@ -51,6 +52,8 @@ internal class SettingControls(
     /** The two most telling values of an element, for the list of all settings. */
     fun summary(element: ElementSpec): String {
         val current = values
+        if (element == SharedOptions.dismissal) return element.settings.filterIsInstance<ChoiceOption<*>>()
+            .joinToString("\n") { "${ui.string(it.label)}: ${label(it, current).lowercase()}" }
         if (element.toggle?.let { current[it] } == false) return ui.string(R.string.hidden)
         val all = element.settings.filter { !it.traits.advanced && it.traits.visible(current) }.mapNotNull { setting ->
             when (setting) {
@@ -70,10 +73,12 @@ internal class SettingControls(
     private fun <T : Any> set(option: Option<T>, value: T, structural: Boolean = false) =
         change(settings().with(option, value), structural)
 
-    private fun number(unit: NumberUnit, value: Int) = when (unit) {
+    private fun number(unit: NumberUnit, value: Int): String = when (unit) {
         NumberUnit.SP -> ui.string(R.string.unit_sp, value)
         NumberUnit.DP -> ui.string(R.string.unit_dp, value)
         NumberUnit.PERCENT -> ui.string(R.string.unit_percent, value)
+        NumberUnit.HOURS -> if (value > 0 && value % 24 == 0) number(NumberUnit.DAYS, value / 24)
+            else ui.context.resources.getQuantityString(R.plurals.unit_hours, value, value)
         NumberUnit.DAYS -> ui.context.resources.getQuantityString(R.plurals.unit_days, value, value)
         NumberUnit.COUNT -> ui.string(R.string.unit_count, value)
     }
@@ -122,8 +127,12 @@ internal class SettingControls(
         fun step(direction: Int) {
             val current = values[option]
             // Large sizes move faster, otherwise they would take dozens of taps.
-            val next = (current + direction * if (option.unit == NumberUnit.SP && current >= 30) 2 else option.step)
-                .coerceIn(option.min, option.max)
+            val next = when {
+                option.stops.isEmpty() -> (current + direction * if (option.unit == NumberUnit.SP && current >= 30) 2 else option.step)
+                    .coerceIn(option.min, option.max)
+                direction > 0 -> option.stops.firstOrNull { it > current } ?: current
+                else -> option.stops.lastOrNull { it < current } ?: current
+            }
             if (next == current) return
             set(option, next)
             shown.text = number(option.unit, next)

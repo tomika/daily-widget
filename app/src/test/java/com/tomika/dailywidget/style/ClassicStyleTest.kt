@@ -1,5 +1,6 @@
 package com.tomika.dailywidget.style
 
+import com.tomika.dailywidget.style.Samples.tappable
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -44,6 +45,23 @@ class ClassicStyleTest {
         val settings = base.with(style.birthdays.on, false).with(style.events.on, false).with(SharedOptions.datePattern, "2026")
         assertEquals("2026  Viktória", settings.plan(360, 160).texts.single())
         assertEquals("2026\nViktória", settings.plan(110, 160).texts.single())
+    }
+
+    @Test fun eachLineReactsToTouchWhereItIsWrapped() {
+        val data = Samples.data(Feed.Ready((listOf(Samples.pastBirthday) + Samples.birthdays).tappable()), Feed.Ready(Samples.events.tappable()))
+        val plan = base.with(style.mode, LayoutMode.VERTICAL).plan(240, 400, data)
+        assertEquals(listOf("name", "Zsófi", "Anna", "Péter", "Karácsonyi vásár", "Családi vacsora", "Fogorvos"), plan.taps.map { it.item.id })
+        plan.taps.zipWithNext { a, b -> assertTrue(b.bounds.top >= a.bounds.bottom - .01f || b.bounds.left >= a.bounds.right) }
+        val narrow = base.with(style.mode, LayoutMode.VERTICAL).plan(150, 600, data).taps
+        assertTrue(narrow.first { it.item.id == "Karácsonyi vásár" }.bounds.height > 2 * narrow.first { it.item.id == "Fogorvos" }.bounds.height - 1)
+    }
+
+    @Test fun wordsAreWrappedGreedily() {
+        val look = TextLook(WidgetFont.MODERN, 10f, false, false, 0) // 5.5 per character
+        assertEquals(1, FakeMeasurer.lines("aaa bbb", look, 39f))
+        assertEquals(2, FakeMeasurer.lines("aaa bbb", look, 38f))
+        assertEquals(3, FakeMeasurer.lines("aaa bbbbbbbb", look, 28f))
+        assertEquals(1, FakeMeasurer.lines("", look, 28f))
     }
 
     @Test fun keepsTheOriginalWordingAndAffixes() {

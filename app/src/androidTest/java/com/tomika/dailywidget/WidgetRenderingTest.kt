@@ -19,6 +19,7 @@ import com.tomika.dailywidget.style.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -50,7 +51,8 @@ class WidgetRenderingTest {
         is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
         else -> emptyList()
     }
-    private fun sample(context: Context) = WidgetDataLoader.sample(context, NameDayProvider.defaultNames)
+    private fun sample(context: Context, settings: WidgetSettings = WidgetSettings("sheet")) =
+        WidgetDataLoader.sample(context, settings, NameDayProvider.defaultNames)
 
     /** Lays the parceled widget out the way a launcher does and returns its root. */
     private fun host(context: Context, settings: WidgetSettings, width: Int, height: Int): View {
@@ -139,11 +141,75 @@ class WidgetRenderingTest {
         }
     }
 
+    private fun targets(view: View): List<View> = when {
+        view.id == R.id.widget_tap_target -> listOf(view)
+        view is ViewGroup -> (0 until view.childCount).flatMap { targets(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    /** The place of each line is calculated, because a RemoteViews layout cannot be asked for it. */
+    @Test fun classicTouchAreasMatchTheRealLines() {
+        val style = ClassicStyle
+        val items = listOf("Nagyon hosszú című esemény, amely biztosan több sorba törik", "Rövid", "Karácsonyi vásár a főtéren", "Vége")
+            .mapIndexed { index, title -> Upcoming(UpcomingKind.EVENT, LocalDate.now().plusDays(index.toLong()), title, id = "$index") }
+        val data = WidgetData(LocalDate.now(), mapOf(EventSource.key to Feed.Ready(items)))
+        val settings = listOf(style.date, style.name, style.birthdays).fold(WidgetSettings(style.id)) { all, it -> all.with(it.on, false) }
+            .with(SharedOptions.theme, WidgetTheme.LIGHT).with(SharedOptions.dismissUpcoming, DismissMode.ASK)
+        instrumentation.runOnMainSync {
+            for (width in listOf(90, 130, 180, 260, 400)) for (scale in listOf(1f, 1.3f)) {
+                val context = context("hu", fontScale = scale)
+                val density = context.resources.displayMetrics.density
+                val root = parceled(WidgetUpdater.createViews(context, settings, data, width.toFloat(), 500f)).apply(context, FrameLayout(context))
+                root.measure(View.MeasureSpec.makeMeasureSpec((width * density).roundToInt(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec((500 * density).roundToInt(), View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+                val text = texts(root).single()
+                val taps = targets(root)
+                assertEquals(items.size, taps.size)
+                items.zip(taps).forEach { (item, tap) ->
+                    val middle = (tap.parent as View).paddingTop + tap.height / 2 - text.paddingTop
+                    val layout = text.layout
+                    val at = layout.getLineStart(layout.getLineForVertical(middle))
+                    val start = text.text.indexOf(item.title)
+                    assertTrue("$width “${item.title}”", at in start - 12..start + item.title.length)
+                    assertEquals(context.getString(R.string.dismiss_description, item.title), tap.contentDescription)
+                }
+            }
+        }
+    }
+
+    @Test fun theSettingsDecideWhichItemsReactToTouch() {
+        val today = LocalDate.now()
+        val data = WidgetData(today, mapOf(BirthdaySource.key to Feed.Ready(listOf(
+            Upcoming(UpcomingKind.BIRTHDAY, today.minusDays(1), "Past", past = true, id = "a"),
+            Upcoming(UpcomingKind.BIRTHDAY, today.plusDays(1), "Next", id = "b")))))
+        val context = context("en")
+        val base = WidgetSettings("agenda").with(SharedOptions.theme, WidgetTheme.LIGHT)
+        fun reacting(settings: WidgetSettings) = targets(parceled(WidgetUpdater.createViews(context, settings, data, 340f, 260f))
+            .apply(context, null)).map { it.contentDescription.toString() }
+        instrumentation.runOnMainSync {
+            assertEquals(listOf("Dismiss: Past’s birthday"), reacting(base))
+            assertEquals(emptyList<String>(), reacting(base.with(SharedOptions.dismissPast, DismissMode.NEVER)))
+            assertEquals(2, reacting(base.with(SharedOptions.dismissUpcoming, DismissMode.DIRECT)).size)
+        }
+        val values = base.with(SharedOptions.dismissUpcoming, DismissMode.DIRECT).resolve()
+        fun intent(id: String, past: Boolean) = requireNotNull(Dismissal.action(context, values, today,
+            Upcoming(UpcomingKind.EVENT, today, "X", past = past, id = id))).intent
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            assertTrue(intent("event:1@2", true).isActivity)
+            assertTrue(intent("event:1@2", false).isBroadcast)
+        }
+        assertNotEquals(intent("event:1@2", false), intent("event:1@3", false))
+    }
+
     /** Android 12+ receives up to six sizes in one update, which shares a binder buffer of 1 MB. */
     @Test fun updatesStayFarBelowTheBinderLimit() {
         val context = context("hu")
         WidgetStyles.all.forEach { style ->
-            val bytes = size(WidgetUpdater.createViews(context, WidgetSettings(style.id), sample(context), 400f, 400f))
+            val today = LocalDate.now()
+            val items = List(30) { Upcoming(UpcomingKind.EVENT, today.plusDays(it.toLong()), "Karácsonyi vásár a főtéren $it", id = "event:$it@1") }
+            val settings = WidgetSettings(style.id).with(SharedOptions.dismissUpcoming, DismissMode.ASK)
+            val bytes = size(WidgetUpdater.createViews(context, settings, WidgetData(today, mapOf(EventSource.key to Feed.Ready(items))), 400f, 400f))
             assertTrue("${style.id}: $bytes bytes", bytes * 6 < 400_000)
         }
     }

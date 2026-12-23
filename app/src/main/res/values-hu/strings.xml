@@ -210,4 +210,29 @@
     <string name="hue">"Színárnyalat"</string>
     <string name="saturation">"Telítettség"</string>
     <string name="brightness">"Fényerő"</string>
+    <string name="keep_after">"Elmúlás után még"</string>
+    <string name="relative_yesterday">"tegnap"</string>
+    <string name="relative_day_before_yesterday">"tegnapelőtt"</string>
+    <string name="name_day_of">"%1$s névnapja"</string>
+    <string name="sample_birthday_name_past">"Zsófi"</string>
+    <string name="sample_event_past">"Reggeli edzés"</string>
+    <string name="group_behavior">"Működés"</string>
+    <string name="dismiss_on_tap">"Eltüntetés érintésre"</string>
+    <string name="dismiss_past">"Elmúlt események"</string>
+    <string name="dismiss_upcoming">"Aktuális és jövőbeli események"</string>
+    <string name="dismiss_never">"Nem lehet"</string>
+    <string name="dismiss_ask">"Rákérdez"</string>
+    <string name="dismiss_direct">"Azonnal"</string>
+    <string name="dismiss_explanation">"A megérintett elem csak a widgetről tűnik el, a naptárad és a névjegyeid nem változnak. Ahol az eltüntetés nem lehetséges, az érintés ezeket a beállításokat nyitja meg."</string>
+    <string name="dismiss_title">"Eltünteted?"</string>
+    <string name="dismiss_message">"%1$s (%2$s)\n\nCsak a widgetről tűnik el, a naptárad és a névjegyeid nem változnak."</string>
+    <string name="dismiss_action">"Eltüntetés"</string>
+    <string name="dismiss_settings">"Beállítások"</string>
+    <string name="dismiss_description">"Eltüntetés: %1$s"</string>
+    <string name="restore_dismissed">"Eltüntetettek visszahozása (%1$d)"</string>
+    <string name="restored_notice">"Az eltüntetett elemek újra láthatók"</string>
+    <plurals name="unit_hours">
+        <item quantity="one">"%1$d óra"</item>
+        <item quantity="other">"%1$d óra"</item>
+    </plurals>
 </resources>

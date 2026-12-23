@@ -47,6 +47,11 @@ enum class BirthdayDateStyle(@StringRes val label: Int) {
     RELATIVE(R.string.birthday_date_style_relative), DATE(R.string.birthday_date_style_date)
 }
 
+/** What tapping an item of the widget does. */
+enum class DismissMode(@StringRes val label: Int) {
+    NEVER(R.string.dismiss_never), ASK(R.string.dismiss_ask), DIRECT(R.string.dismiss_direct)
+}
+
 /** Settings with the same meaning in every style. */
 object SharedOptions {
     private val shared = Traits(shared = true)
@@ -54,6 +59,18 @@ object SharedOptions {
         Traits(shared = true, advanced = true)) { WidgetTheme.AUTO }
     val birthdayDays = NumberOption("birthdays.days", R.string.lookahead, 1, 30, NumberUnit.DAYS, traits = shared) { 7 }
     val eventDays = NumberOption("events.days", R.string.lookahead, 1, 30, NumberUnit.DAYS, traits = shared) { 7 }
+    /** How long items stay visible once they are over. */
+    val nameDayKeep = NumberOption("name.keep", R.string.keep_after, 0, 14, NumberUnit.DAYS, traits = shared) { 0 }
+    val birthdayKeep = NumberOption("birthdays.keep", R.string.keep_after, 0, 30, NumberUnit.DAYS, traits = shared) { 2 }
+    val eventKeep = NumberOption("events.keep", R.string.keep_after, 0, 168, NumberUnit.HOURS,
+        stops = listOf(0, 1, 2, 3, 6, 12, 24, 48, 72, 168), traits = shared) { 0 }
+    val dismissPast = dismiss("dismiss.past", R.string.dismiss_past, DismissMode.ASK)
+    val dismissUpcoming = dismiss("dismiss.upcoming", R.string.dismiss_upcoming, DismissMode.NEVER)
+    fun dismissMode(item: Upcoming) = if (item.past) dismissPast else dismissUpcoming
+    /** Behavior that belongs to no part of the drawing, so it is only on the list of all settings. */
+    val dismissal = ElementSpec(Elements.DISMISS, R.string.dismiss_on_tap, R.string.dismiss_on_tap, listOf(dismissPast, dismissUpcoming))
+    private fun dismiss(id: String, label: Int, default: DismissMode) =
+        ChoiceOption(id, label, DismissMode.entries.map { Choice(it, it.label) }, { it.name }, shared) { default }
     val datePattern = TextOption("date.pattern", R.string.date_format, 40, DatePatterns::valid,
         R.string.invalid_date_format, R.string.date_format_hint, Traits(shared = true, advanced = true))
 }

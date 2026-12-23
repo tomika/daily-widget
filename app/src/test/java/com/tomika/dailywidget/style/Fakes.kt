@@ -22,6 +22,7 @@ object FakeTexts : WidgetTexts {
     }
     override fun pattern(date: LocalDate, pattern: String) = pattern.ifEmpty { date.toString() }
     override fun near(today: LocalDate, date: LocalDate) = when (date) {
+        today.minusDays(1) -> "tegnap"
         today -> "ma"
         today.plusDays(1) -> "holnap"
         else -> "+${today.until(date).days}"
@@ -31,17 +32,23 @@ object FakeTexts : WidgetTexts {
     override fun relative(today: LocalDate, date: LocalDate) = near(today, date)
     override fun time(time: LocalTime) = time.toString()
     override fun birthday(name: String) = "$name születésnapja"
+    override fun nameDay(name: String) = "$name névnapja"
     override fun message(message: Message) = message.name
 }
 
 object Samples {
     val today: LocalDate = LocalDate.of(2026, 12, 23)
+    /** Gives every item an identity, which makes it react to touch. */
+    fun List<Upcoming>.tappable() = map { it.copy(id = it.title) }
+    val pastBirthday = Upcoming(UpcomingKind.BIRTHDAY, today.minusDays(1), "Zsófi", past = true)
+    val pastEvent = Upcoming(UpcomingKind.EVENT, today, "Reggeli edzés", LocalTime.of(7, 0), past = true)
     val birthdays = listOf(Upcoming(UpcomingKind.BIRTHDAY, today.plusDays(1), "Anna"), Upcoming(UpcomingKind.BIRTHDAY, today.plusDays(6), "Péter"))
     val events = listOf(Upcoming(UpcomingKind.EVENT, today, "Karácsonyi vásár", LocalTime.of(17, 30)),
         Upcoming(UpcomingKind.EVENT, today.plusDays(1), "Családi vacsora", LocalTime.of(18, 0)),
         Upcoming(UpcomingKind.EVENT, today.plusDays(5), "Fogorvos", LocalTime.of(9, 0)))
-    fun data(birthdayFeed: Feed = Feed.Ready(birthdays), eventFeed: Feed = Feed.Ready(events), name: String = "Viktória") =
-        WidgetData(today, mapOf(NameDaySource.key to name, BirthdaySource.key to birthdayFeed, EventSource.key to eventFeed))
+    fun data(birthdayFeed: Feed = Feed.Ready(birthdays), eventFeed: Feed = Feed.Ready(events), name: String = "Viktória",
+             pastNames: List<Upcoming> = emptyList()) =
+        WidgetData(today, mapOf(NameDaySource.key to NameDays(Upcoming(UpcomingKind.NAME_DAY, today, name, id = "name"), pastNames), BirthdaySource.key to birthdayFeed, EventSource.key to eventFeed))
 }
 
 fun WidgetSettings.plan(width: Int, height: Int, data: WidgetData = Samples.data(), dark: Boolean = false) =
