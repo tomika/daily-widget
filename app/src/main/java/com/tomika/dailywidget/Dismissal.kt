@@ -87,9 +87,9 @@ class DismissReceiver : BroadcastReceiver() {
 }
 
 /** Reading the contacts and the calendar takes too long for the main thread. */
-internal fun BroadcastReceiver.refreshInBackground(context: Context) {
+internal fun BroadcastReceiver.refreshInBackground(context: Context, refresh: () -> Unit = { WidgetUpdater.refreshAll(context) }) {
     val pending = goAsync()
     Thread {
-        try { WidgetUpdater.refreshAll(context) } finally { pending.finish() }
+        try { refresh() } finally { pending.finish() }
     }.start()
 }

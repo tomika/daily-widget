@@ -126,7 +126,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         setResult(RESULT_CANCELED)
         // Opening the app is the one moment when the location is available with every kind of permission.
-        if (savedInstanceState == null) backgroundTask({ WidgetUpdater.followDevice(this) }) {}
+        if (savedInstanceState == null) worker.execute { runCatching { WidgetUpdater.followDevice(this) } }
         controls = SettingControls(ui, { draft }, { dark }, ::devicePlace) { settings, structural ->
             val follows = settings.resolve()[SharedOptions.weatherAuto]
             if (follows && !draft.resolve()[SharedOptions.weatherAuto] && !DevicePlace.permitted(this)) locationLauncher.launch(DevicePlace.PERMISSION)

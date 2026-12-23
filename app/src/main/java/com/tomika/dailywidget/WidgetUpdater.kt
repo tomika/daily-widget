@@ -45,6 +45,8 @@ object WidgetUpdater {
         }
     }
 
+    // Refreshes come from several threads; one after the other, the last one drawn is also the newest.
+    @Synchronized
     fun refreshWidget(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
         val settings = WidgetSettingsStore.load(context)
         val data = WidgetDataLoader.load(context, settings)
@@ -85,6 +87,7 @@ object WidgetUpdater {
         }
     }
 
+    @Synchronized
     fun refreshAll(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = ids(context, manager)

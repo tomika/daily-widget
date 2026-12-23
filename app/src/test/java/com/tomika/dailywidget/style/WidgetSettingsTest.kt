@@ -14,6 +14,14 @@ class WidgetSettingsTest {
     private val sheet = ModularStyle.CALENDAR_SHEET
     private val base = WidgetSettings(sheet.id)
 
+    @Test fun aBirthdayStoredInSeveralAccountsIsListedOnce() {
+        val today = LocalDate.of(2026, 12, 23)
+        fun birthday(name: String, contact: String) = requireNotNull(BirthdaySource.item(MonthDay.of(12, 24), name, contact, today, 7, 2))
+        val rows = listOf(birthday("Anna", "a"), birthday("Anna", "a"), birthday("Anna", "b"), birthday("Péter", ""), birthday("Éva", ""))
+        assertEquals(listOf("Anna", "Anna", "Péter", "Éva"), BirthdaySource.listed(rows, emptySet()).map { it.title })
+        assertEquals(listOf("Anna", "Péter", "Éva"), BirthdaySource.listed(rows, setOf(rows[0].id)).map { it.title })
+    }
+
     @Test fun stylesDeclareUniqueStableIdentifiers() {
         assertEquals(listOf("sheet", "agenda", "floating", "nature", "classic"), WidgetStyles.all.map { it.id })
         WidgetStyles.all.forEach { style ->

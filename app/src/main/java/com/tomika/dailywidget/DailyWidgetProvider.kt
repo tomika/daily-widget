@@ -21,9 +21,7 @@ class DailyWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        appWidgetIds.forEach { appWidgetId ->
-            WidgetUpdater.refreshWidget(context, appWidgetManager, appWidgetId)
-        }
+        refreshInBackground(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -32,6 +30,6 @@ class DailyWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: android.os.Bundle
     ) {
-        WidgetUpdater.refreshWidget(context, appWidgetManager, appWidgetId)
+        refreshInBackground(context) { WidgetUpdater.refreshWidget(context, appWidgetManager, appWidgetId) }
     }
 }

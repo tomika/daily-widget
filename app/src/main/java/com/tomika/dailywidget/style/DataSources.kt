@@ -92,8 +92,12 @@ object BirthdaySource : WidgetDataSource<Feed> {
                     request.values[SharedOptions.birthdayKeep])?.let { rows += it }
             }
         }
-        return Feed.Ready(rows.filter { it.id !in request.dismissed }.sortedBy { it.date })
+        return Feed.Ready(listed(rows, request.dismissed))
     }
+
+    /** A contact merged from several accounts has its birthday in each of them. */
+    internal fun listed(rows: List<Upcoming>, dismissed: Set<String>) =
+        rows.filter { it.id !in dismissed }.distinctBy { it.id to it.title }.sortedBy { it.date }
 
     internal fun item(day: MonthDay, name: String, contact: String, today: LocalDate, ahead: Int, keep: Int): Upcoming? {
         val date = BirthdayUtils.nextOccurrence(day, today.minusDays(keep.toLong()))

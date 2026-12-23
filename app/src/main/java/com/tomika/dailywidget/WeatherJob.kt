@@ -22,9 +22,10 @@ class WeatherJob : JobService() {
         thread {
             val done = runCatching {
                 val settings = WidgetSettingsStore.load(this)
-                if (shown(settings)) {
-                    val values = settings.resolve()
-                    val auto = DevicePlace.active(this, values)
+                val values = settings.resolve()
+                val auto = DevicePlace.active(this, values)
+                // Without a place to ask for, repeating the job would not help either.
+                if (shown(settings) && (auto || DevicePlace.current(this, values) != Place.NONE)) {
                     // The last known place is better than no weather at all.
                     val place = (if (auto) DevicePlace.find(this) else null) ?: DevicePlace.current(this, values)
                     if (place == Place.NONE) throw IOException("No location")
@@ -46,8 +47,8 @@ class WeatherJob : JobService() {
 
     companion object {
         private const val ID = 1
+        private const val BACKOFF = 60_000L
         private const val PLACE = "place"
-
         private const val AUTO = "auto"
 
         private fun shown(settings: WidgetSettings) = WeatherSource in settings.style.sources(settings.resolve())
@@ -66,6 +67,8 @@ class WeatherJob : JobService() {
             if (!now && scheduler.getPendingJob(ID)?.extras?.getString(PLACE) == key) return
             scheduler.schedule(JobInfo.Builder(ID, ComponentName(context, WeatherJob::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                // Doubling the delay, as by default, would add hours to a long outage.
+                .setBackoffCriteria(BACKOFF, JobInfo.BACKOFF_POLICY_LINEAR)
                 .setExtras(PersistableBundle().apply { putString(PLACE, key) }).build())
         }
 
