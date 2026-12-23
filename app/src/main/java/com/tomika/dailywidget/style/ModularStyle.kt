@@ -17,9 +17,10 @@ class ModularPreset(
 /** Styles assembled from interchangeable building blocks: a date, a name day, lists and a background. */
 class ModularStyle private constructor(override val id: String, override val label: Int, preset: ModularPreset) : WidgetStyle {
     override val palette = PaletteOption("palette", R.string.colors, Palettes.all,
-        Traits(resets = listOf("date.color", "date.fill", "name.color", "name.fill", "background.color") + ListOptions.COLORS)) { preset.palette }
+        Traits(resets = listOf("date.color", "date.fill", "name.color", "name.fill", "background.color", WeatherOptions.COLOR) + ListOptions.COLORS)) { preset.palette }
 
     val lists = ListOptions(preset.list, preset.rowOpacity)
+    val weather = WeatherOptions()
 
     // Style
     val spacing = choice("spacing", R.string.spacing, Spacing.entries,
@@ -77,12 +78,12 @@ class ModularStyle private constructor(override val id: String, override val lab
             listOf(dateFill, dateOpacity, SharedOptions.datePattern, datePrefix, dateSuffix), dateOn),
         ElementSpec(Elements.NAME_DAY, R.string.section_nameday, R.string.section_nameday, listOf(nameForm) + name.settings +
             listOf(nameFill, nameOpacity, SharedOptions.nameDayKeep, namePrefix, nameSuffix), nameOn),
-        lists.birthdayElement, lists.eventElement,
+        lists.birthdayElement, lists.eventElement, weather.element,
         ElementSpec(Elements.BACKGROUND, R.string.element_background, R.string.element_background,
             listOf(background, backgroundOpacity, radius, rule))
     )
 
-    override fun sources(values: Values) = listOfNotNull(NameDaySource.takeIf { values[nameOn] }) + lists.sources(values)
+    override fun sources(values: Values) = listOfNotNull(NameDaySource.takeIf { values[nameOn] }) + lists.sources(values) + weather.sources(values)
 
     private fun bare(v: Values) = v[backgroundOpacity] == 0 && !(v[dateOn] && v[dateForm] == DateForm.BLOCK)
     private fun margin(side: String, label: Int, default: (Values) -> Int) =
@@ -104,6 +105,7 @@ class ModularStyle private constructor(override val id: String, override val lab
         private val nameDays = s.data[NameDaySource.key].takeIf { v[nameOn] }
         private val names = nameDays?.today?.title?.ifBlank { s.texts.message(Message.NO_NAME_DAY) }
             ?.let { v[namePrefix] + it + v[nameSuffix] }
+        private val forecast = WeatherBlock(s, weather, out, shadow)
         private val content = UpcomingLists(s, lists, out, tones, nameDays, gap, shadow)
 
         fun compose(): WidgetPlan {
@@ -141,7 +143,7 @@ class ModularStyle private constructor(override val id: String, override val lab
                 out.label(Bounds(14f, 0f, s.width - 20 - numberWidth, bounds.bottom), month, small, shadow = shadow)
                 out.label(Bounds(s.width - 14 - numberWidth, 0f, s.width - 12, bounds.bottom), number, big, Align.END, shadow)
                 out.zone(Elements.DATE, bounds)
-                out.tapDate(bounds)
+                out.tapPart(WidgetPart.DATE, bounds)
                 return Bounds(0f, bounds.bottom, s.width, s.height)
             }
             val inner = if (full) maxOf(s.measure.width(number, big), s.measure.width(month, small), s.measure.width(day, small))
@@ -157,7 +159,7 @@ class ModularStyle private constructor(override val id: String, override val lab
             y += numberHeight
             if (full) out.label(Bounds(2f, y, width - 2, y + smallHeight), day, small, Align.CENTER, shadow)
             out.zone(Elements.DATE, bounds)
-            out.tapDate(bounds)
+            out.tapPart(WidgetPart.DATE, bounds)
             return Bounds(width, 0f, s.width, s.height)
         }
 
@@ -180,7 +182,7 @@ class ModularStyle private constructor(override val id: String, override val lab
                 out.label(Bounds(area.left, y - spare, area.right, y + lineHeight * DIGITS + spare), number, big, Align.CENTER, shadow)
                 val bounds = Bounds(0f, 0f, s.width, y + lineHeight * DIGITS)
                 out.zone(Elements.DATE, bounds)
-                out.tapDate(bounds)
+                out.tapPart(WidgetPart.DATE, bounds)
             }
             if (name != null) {
                 // The chip has no room here, so its text takes the plain ink.
@@ -205,7 +207,7 @@ class ModularStyle private constructor(override val id: String, override val lab
                 out.label(if (chip) Bounds(bounds.left + 12, bounds.top, bounds.right - 11, bounds.bottom) else bounds, text, look,
                     shadow = shadow && !chip)
                 out.zone(element, bounds)
-                if (element == Elements.NAME_DAY) tapName(bounds) else out.tapDate(bounds)
+                if (element == Elements.NAME_DAY) tapName(bounds) else out.tapPart(WidgetPart.DATE, bounds)
             }
         }
 
@@ -263,18 +265,44 @@ class ModularStyle private constructor(override val id: String, override val lab
 
         /** The number of rows below the heading, which keeps its place even in widgets too low for any row. */
         private fun capacity(body: Bounds, head: Heading): Int {
-            val room = body.height - headSpace(head) - if (ruled(head)) gap + 3 else 0f
+            val room = body.height - headSpace(head) - weatherSpace(body, head) - if (ruled(head)) gap + 3 else 0f
             return if (body.width < 90) 0 else content.capacity(room)
+        }
+
+        /** The weather stands between the heading and the lists, if it fits there. */
+        private fun weatherSpace(body: Bounds, head: Heading): Float {
+            val reserve = if (content.next() == null) 0f else content.rowHeight + (if (ruled(head)) gap + 3 else 0f) + gap
+            val height = forecast.height(body.width, body.height - headSpace(head), reserve)
+            return if (height > 0 && !sharesHeading(body, head, height + reserve)) height + gap else 0f
+        }
+
+        /** In small widgets the weather moves next to the heading, if it would take the place of what comes next. */
+        private fun sharesHeading(body: Bounds, head: Heading, needed: Float): Boolean {
+            val last = head.lines.lastOrNull() ?: return false
+            val room = body.height - headSpace(head)
+            return forecast.ready != null && !head.spread && needed > room && content.next() != null && content.rowHeight <= room &&
+                last.maxOf { it.height } + 2 >= forecast.rowHeight && last.sumOf { it.width + 8.0 } + forecast.briefWidth <= body.width
         }
 
         private fun column(body: Bounds) {
             val head = heading(body.width)
             val ruled = ruled(head)
             val rows = content.arrange(body.width, capacity(body, head))
-            val used = if (rows.count == 0) head.height else headSpace(head) + (if (ruled) gap + 3 else 0f) + rows.height
+            val weatherSpace = weatherSpace(body, head)
+            val used = when {
+                rows.count > 0 -> headSpace(head) + weatherSpace + (if (ruled) gap + 3 else 0f) + rows.height
+                weatherSpace > 0 -> headSpace(head) + weatherSpace - gap
+                else -> head.height
+            }
             var y = body.top + max(0f, (body.height - used) / 2)
             head.draw(body, y)
+            if (weatherSpace == 0f && forecast.shown && sharesHeading(body, head, Float.MAX_VALUE)) {
+                val bottom = y + head.height
+                forecast.drawBrief(Bounds(body.left, bottom - head.lines.last().maxOf { it.height }, body.right, bottom))
+            }
             y += headSpace(head)
+            if (weatherSpace > 0) forecast.draw(Bounds(body.left, y, body.right, y + weatherSpace - gap))
+            y += weatherSpace
             if (rows.count == 0) return
             if (ruled) {
                 out.fill(Bounds(body.left, y, body.right, y + 1), tones.ink.withOpacity(if (bare(v)) 55 else 18))
@@ -284,7 +312,9 @@ class ModularStyle private constructor(override val id: String, override val lab
         }
 
         /** One cell high: the heading at the left and the next thing to come at the right, or below when that is too narrow. */
-        private fun strip(body: Bounds) {
+        private fun strip(whole: Bounds) {
+            val room = whole.right - forecast.compactWidth
+            val body = if (whole.width >= 180 && forecast.drawCompact(whole.copy(left = room))) whole.copy(right = room - 10) else whole
             val head = heading(body.width)
             val next = content.next()
             val headWidth = min(head.width, if (next == null) body.width else body.width * .55f)

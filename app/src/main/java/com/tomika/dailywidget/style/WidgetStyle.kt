@@ -54,7 +54,15 @@ enum class BirthdayDateStyle(@StringRes val label: Int) {
 }
 
 /** What tapping a part of the widget does. OPEN shows the item itself, CALENDAR its day. */
-enum class TapMode { OPEN, CALENDAR, SETTINGS, NOTHING }
+enum class TapMode { OPEN, CALENDAR, APP, SETTINGS, NOTHING }
+
+/** What one part does, and the app that it starts in the APP mode. [open] names what OPEN shows, where it is possible. */
+class TapOptions(id: String, label: Int, default: TapMode, open: Int? = null, calendar: Boolean = true, traits: Traits) {
+    val mode = ChoiceOption(id, label, listOfNotNull(open?.let { Choice(TapMode.OPEN, it) },
+        Choice(TapMode.CALENDAR, R.string.calendar).takeIf { calendar }, Choice(TapMode.APP, R.string.tap_app),
+        Choice(TapMode.SETTINGS, R.string.tap_settings), Choice(TapMode.NOTHING, R.string.tap_nothing)), { it.name }, traits) { default }
+    val app = AppOption("$id.app", R.string.app_to_start, Traits(shared = true, visible = { it[mode] == TapMode.APP }))
+}
 
 /** Whether tapping an item removes it. */
 enum class DismissMode(@StringRes val label: Int) {
@@ -77,23 +85,23 @@ object SharedOptions {
     val dismissUpcoming = dismiss("dismiss.upcoming", R.string.dismiss_upcoming, DismissMode.NEVER)
     fun dismissMode(item: Upcoming) = if (item.past) dismissPast else dismissUpcoming
     // Items that can be dismissed are dismissed instead.
-    val tapEvent = tap("tap.event", R.string.section_events, R.string.tap_event, TapMode.OPEN)
-    val tapBirthday = tap("tap.birthday", R.string.section_birthdays, R.string.tap_contact, TapMode.OPEN)
-    val tapNameDay = tap("tap.name", R.string.section_nameday, null, TapMode.NOTHING)
-    val tapDate = tap("tap.date", R.string.section_date, null, TapMode.CALENDAR)
-    val tapBackground = tap("tap.background", R.string.element_background, null, TapMode.NOTHING)
+    val tapEvent = TapOptions("tap.event", R.string.section_events, TapMode.OPEN, R.string.tap_event, traits = shared)
+    val tapBirthday = TapOptions("tap.birthday", R.string.section_birthdays, TapMode.OPEN, R.string.tap_contact, traits = shared)
+    val tapNameDay = TapOptions("tap.name", R.string.section_nameday, TapMode.NOTHING, traits = shared)
+    val tapDate = TapOptions("tap.date", R.string.section_date, TapMode.CALENDAR, traits = shared)
+    val tapWeather = TapOptions("tap.weather", R.string.section_weather, TapMode.NOTHING, calendar = false, traits = shared)
+    val tapBackground = TapOptions("tap.background", R.string.element_background, TapMode.NOTHING, traits = shared)
     fun tap(kind: UpcomingKind) = when (kind) {
         UpcomingKind.EVENT -> tapEvent
         UpcomingKind.BIRTHDAY -> tapBirthday
         UpcomingKind.NAME_DAY -> tapNameDay
     }
-    /** [open] names what OPEN shows; null when there is nothing to open. */
-    private fun tap(id: String, label: Int, open: Int?, default: TapMode) = ChoiceOption(id, label,
-        listOfNotNull(open?.let { Choice(TapMode.OPEN, it) }, Choice(TapMode.CALENDAR, R.string.calendar),
-            Choice(TapMode.SETTINGS, R.string.tap_settings), Choice(TapMode.NOTHING, R.string.tap_nothing)), { it.name }, shared) { default }
     // Behavior belongs to no part of the drawing, so it is only on the list of all settings.
     val tapping = ElementSpec(Elements.TAP, R.string.tap_title, R.string.tap_title,
-        listOf(tapEvent, tapBirthday, tapNameDay, tapDate, tapBackground))
+        listOf(tapEvent, tapBirthday, tapNameDay, tapDate, tapWeather, tapBackground).flatMap { listOf(it.mode, it.app) })
+    val weatherPlace = PlaceOption("weather.place", R.string.place, shared)
+    val weatherUnit = choice("weather.unit", R.string.unit, TemperatureUnit.entries,
+        listOf(R.string.unit_celsius, R.string.unit_fahrenheit), Traits(shared = true)) { TemperatureUnit.CELSIUS }
     val dismissal = ElementSpec(Elements.DISMISS, R.string.dismiss_on_tap, R.string.dismiss_on_tap, listOf(dismissPast, dismissUpcoming))
     private fun dismiss(id: String, label: Int, default: DismissMode) =
         ChoiceOption(id, label, DismissMode.entries.map { Choice(it, it.label) }, { it.name }, shared) { default }

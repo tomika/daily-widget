@@ -90,6 +90,21 @@ class OrderOption(id: String, label: Int, val items: List<Choice<String>>, trait
     }
 }
 
+/** A place for the weather, picked from a search. */
+class PlaceOption(id: String, label: Int, traits: Traits = Traits()) : Option<Place>(id, label, traits, { Place.NONE }) {
+    override fun encode(value: Place) = "${value.latitude};${value.longitude};${value.name}"
+    override fun decode(raw: String): Place? {
+        val parts = raw.split(";", limit = 3)
+        return if (parts.size < 3) null else Place(parts[2], parts[0].toDoubleOrNull() ?: return null, parts[1].toDoubleOrNull() ?: return null)
+    }
+}
+
+/** An installed app, stored as the flattened name of its launcher activity; blank until one is picked. */
+class AppOption(id: String, label: Int, traits: Traits = Traits()) : Option<String>(id, label, traits, { "" }) {
+    override fun encode(value: String) = value
+    override fun decode(raw: String) = raw
+}
+
 /** Stored separately for the light and dark mode. Until the user picks one it follows the palette. */
 class ColorOption(id: String, label: Int, val surface: Boolean = false, traits: Traits = Traits(),
                   val derive: (Values, Tones) -> Int) : Setting(id, label, traits) {
@@ -120,6 +135,7 @@ object Elements {
     const val NAME_DAY = "name"
     const val BIRTHDAYS = "birthdays"
     const val EVENTS = "events"
+    const val WEATHER = "weather"
     const val BACKGROUND = "background"
     const val TAP = "tap"
     const val DISMISS = "dismiss"

@@ -39,11 +39,14 @@ data class Zone(val element: String, val bounds: Bounds)
 /** Where an item of the content ended up, so that tapping it can open or dismiss it. */
 data class Tap(val item: Upcoming, val bounds: Bounds)
 
+/** A part that reacts to touch although it is no item of a list. */
+enum class WidgetPart { DATE, WEATHER }
+data class PartTap(val part: WidgetPart, val bounds: Bounds)
+
 /** The finished drawing of one widget size in one color mode; items are painted in order. */
 class WidgetPlan(val width: Float, val height: Float, val items: List<PlanItem>, val zones: List<Zone>,
                  val taps: List<Tap> = emptyList(),
-                 /** Where tapping opens the calendar. */
-                 val dates: List<Bounds> = emptyList()) {
+                 val parts: List<PartTap> = emptyList()) {
     fun elementAt(x: Float, y: Float) = zones.lastOrNull { it.bounds.contains(x, y) }?.element
 }
 
@@ -76,7 +79,7 @@ class PlanBuilder(private val width: Float, private val height: Float) {
     private val items = mutableListOf<PlanItem>()
     private val zones = mutableListOf<Zone>()
     private val taps = mutableListOf<Tap>()
-    private val dates = mutableListOf<Bounds>()
+    private val parts = mutableListOf<PartTap>()
 
     private fun clip(b: Bounds): Bounds? = Bounds(b.left.coerceIn(0f, width), b.top.coerceIn(0f, height),
         b.right.coerceIn(0f, width), b.bottom.coerceIn(0f, height)).takeIf { it.width >= 1f && it.height >= 1f }
@@ -97,9 +100,9 @@ class PlanBuilder(private val width: Float, private val height: Float) {
     fun zone(element: String, bounds: Bounds) { clip(bounds)?.let { zones += Zone(element, it) } }
     /** Call it wherever an [item] is drawn; the settings decide whether tapping it does anything. */
     fun tap(item: Upcoming, bounds: Bounds) { if (item.id.isNotEmpty()) clip(bounds)?.let { taps += Tap(item, it) } }
-    /** The same for today's date. */
-    fun tapDate(bounds: Bounds) { clip(bounds)?.let { dates += it } }
-    fun build() = WidgetPlan(width, height, items, zones, taps, dates)
+    /** The same for a part of the widget. */
+    fun tapPart(part: WidgetPart, bounds: Bounds) { clip(bounds)?.let { parts += PartTap(part, it) } }
+    fun build() = WidgetPlan(width, height, items, zones, taps, parts)
 }
 
 /** Replaces the alpha channel with [percent]. */

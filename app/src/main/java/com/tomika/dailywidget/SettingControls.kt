@@ -11,6 +11,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
+import com.tomika.dailywidget.style.AppOption
 import com.tomika.dailywidget.style.Choice
 import com.tomika.dailywidget.style.ChoiceOption
 import com.tomika.dailywidget.style.ColorOption
@@ -21,6 +22,7 @@ import com.tomika.dailywidget.style.NumberUnit
 import com.tomika.dailywidget.style.Option
 import com.tomika.dailywidget.style.OrderOption
 import com.tomika.dailywidget.style.PaletteOption
+import com.tomika.dailywidget.style.PlaceOption
 import com.tomika.dailywidget.style.Setting
 import com.tomika.dailywidget.style.SharedOptions
 import com.tomika.dailywidget.style.TextOption
@@ -99,6 +101,18 @@ internal class SettingControls(
         is ColorOption -> colors(setting)
         is TextOption -> field(setting)
         is OrderOption -> order(setting)
+        is PlaceOption -> picked(setting, values[setting].name) { pickers.place { set(setting, it, true) } }
+        is AppOption -> picked(setting, InstalledApps.find(ui.context, values[setting])?.label.orEmpty()) { pickers.app { set(setting, it, true) } }
+    }
+
+    private val pickers = Pickers(ui)
+
+    /** A setting that is chosen in a dialog; the button shows the current choice. */
+    private fun picked(setting: Setting, value: String, pick: () -> Unit): View {
+        val label = ui.string(setting.label)
+        return ui.labelled(label, ui.button(value.ifEmpty { ui.string(R.string.pick) }) { pick() }.apply {
+            contentDescription = "$label: $text"
+        })
     }
 
     private fun titled(label: Int, view: View) = ui.column(6).apply {

@@ -149,6 +149,7 @@ class ModularStyleTest {
         repeat(20_000) { round ->
             var settings = WidgetSettings(listOf(sheet, agenda, floating, nature)[round % 4].styleId)
             val style = settings.style
+            if (round % 3 == 0) settings = settings.with(style.elements.first { it.id == Elements.WEATHER }.toggle!!, true)
             repeat(random.nextInt(8)) { settings = randomize(settings, style.elements.flatMap { it.settings + listOfNotNull(it.toggle) }.random(random), random) }
             // Large margins are the user's own choice and may push everything out.
             val width = random.nextInt(40, 420)
@@ -178,7 +179,7 @@ class ModularStyleTest {
         is FontOption -> settings.with(setting, WidgetFont.entries.random(random))
         is PaletteOption -> settings.with(setting, setting.palettes.random(random))
         is TextOption -> if (setting.id == "date.pattern") settings else settings.with(setting, "»")
-        is ColorOption, is OrderOption -> settings
+        is PlaceOption, is AppOption, is ColorOption, is OrderOption -> settings
     }
     private fun <T : Any> choose(settings: WidgetSettings, option: ChoiceOption<T>, random: Random) =
         settings.with(option, option.choices.random(random).value)

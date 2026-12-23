@@ -376,7 +376,19 @@ class WidgetConfigActivity : AppCompatActivity() {
         permissionRow(spec)?.let(body::addView)
         controls.add(body, spec, advanced = false)
         if (element == Elements.STYLE) resetButton()?.let(body::addView)
+        if (element == Elements.WEATHER) body.addView(weatherSource())
         if (element == Elements.NAME_DAY) body.addView(ui.button(ui.string(R.string.edit_name_days)) { show(Screen.NAMES) })
+    }
+
+    /** The license of the forecasts asks for this credit. */
+    private fun weatherSource() = ui.caption(ui.string(R.string.weather_source)).apply {
+        ui.pressable(this)
+        minHeight = ui.dp(48)
+        gravity = Gravity.CENTER_VERTICAL
+        setOnClickListener {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))) }
+            catch (_: ActivityNotFoundException) { notice(R.string.open_failed) }
+        }
     }
 
     private fun styles(): View {
@@ -471,6 +483,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                     permissionRow(spec)?.let(::addView)
                     controls.add(this, spec, advanced = true)
                     if (spec.id == Elements.STYLE) resetButton()?.let(::addView)
+                    if (spec.id == Elements.WEATHER) addView(weatherSource())
                     if (spec.id == Elements.TAP) addView(ui.caption(ui.string(R.string.tap_explanation)))
                     if (spec.id == Elements.DISMISS) {
                         addView(ui.caption(ui.string(R.string.dismiss_explanation)))

@@ -201,14 +201,14 @@ class WidgetRenderingTest {
             assertEquals(listOf(calendar, "Dismiss: Past’s birthday", "Dismiss: Next’s birthday"),
                 reacting(base.with(SharedOptions.dismissUpcoming, DismissMode.DIRECT)))
             assertEquals(listOf("Open the settings", "Dismiss: Past’s birthday", calendar), reacting(
-                base.with(SharedOptions.tapDate, TapMode.SETTINGS).with(SharedOptions.tapBirthday, TapMode.CALENDAR)))
-            val silent = base.with(SharedOptions.tapDate, TapMode.NOTHING).with(SharedOptions.tapBirthday, TapMode.NOTHING)
+                base.with(SharedOptions.tapDate.mode, TapMode.SETTINGS).with(SharedOptions.tapBirthday.mode, TapMode.CALENDAR)))
+            val silent = base.with(SharedOptions.tapDate.mode, TapMode.NOTHING).with(SharedOptions.tapBirthday.mode, TapMode.NOTHING)
             assertEquals(listOf("Dismiss: Past’s birthday"), reacting(silent))
             // Parts without an action may not pass their touch on to the background.
             fun blocked(settings: WidgetSettings) = clickable(parceled(WidgetUpdater.createViews(context, settings, data, 340f, 260f))
                 .apply(context, null)).count { it.id == View.NO_ID }
             assertEquals(0, blocked(silent))
-            assertEquals(2, blocked(silent.with(SharedOptions.tapBackground, TapMode.SETTINGS)))
+            assertEquals(2, blocked(silent.with(SharedOptions.tapBackground.mode, TapMode.SETTINGS)))
         }
         val values = base.with(SharedOptions.dismissUpcoming, DismissMode.DIRECT).resolve()
         fun intent(id: String, past: Boolean) = requireNotNull(Dismissal.action(context, values, today,
@@ -233,10 +233,53 @@ class WidgetRenderingTest {
         assertNull(Opening.intent(Upcoming(UpcomingKind.NAME_DAY, today, "X", id = "name")))
         // Two occurrences of a repeated event must not share their pending intent.
         assertNotEquals(Opening.action(context, open, event(10))?.intent, Opening.action(context, open, event(20))?.intent)
-        assertNotNull(Opening.date(context, open, today))
+        WidgetPart.entries.forEach { assertEquals(it == WidgetPart.DATE, Opening.part(context, open, today, it) != null) }
         assertNull(Opening.background(context, open, today))
         listOf(TapMode.CALENDAR, TapMode.SETTINGS).forEach {
-            assertNotNull(Opening.background(context, WidgetSettings("sheet").with(SharedOptions.tapBackground, it).resolve(), today)?.intent)
+            assertNotNull(Opening.background(context, WidgetSettings("sheet").with(SharedOptions.tapBackground.mode, it).resolve(), today)?.intent)
+        }
+    }
+
+    @Test fun anyInstalledAppCanBeStarted() {
+        val context = context("en")
+        val app = InstalledApps.all(context).first()
+        val tap = SharedOptions.tapWeather
+        val chosen = WidgetSettings("sheet").with(tap.mode, TapMode.APP)
+        fun action(name: String) = Opening.part(context, chosen.with(tap.app, name).resolve(), LocalDate.now(), WidgetPart.WEATHER)
+        assertEquals("Open: ${app.label}", action(app.component.flattenToString())?.label)
+        // Nothing was picked yet, or the app is gone.
+        assertNull(action(""))
+        assertNull(action("no.such.app/.Main"))
+    }
+
+    @Test fun everyStyleDrawsTheWeather() {
+        val sizes = listOf(340 to 168, 340 to 258, 340 to 78, 164 to 168)
+        instrumentation.runOnMainSync {
+            for (form in listOf(WeatherForm.TODAY, WeatherForm.DAYS)) {
+                val context = context("hu", form == WeatherForm.DAYS)
+                val density = context.resources.displayMetrics.density
+                val sheet = Bitmap.createBitmap(((sizes.sumOf { it.first } + 60) * density).toInt(),
+                    ((270 * WidgetStyles.all.size + 12) * density).toInt(), Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(sheet).apply { drawColor(0xFF6A4577.toInt()) }
+                WidgetStyles.all.forEachIndexed { row, style ->
+                    val element = style.elements.first { it.id == Elements.WEATHER }
+                    @Suppress("UNCHECKED_CAST")
+                    val option = element.settings.first { it.id == "weather.form" } as ChoiceOption<WeatherForm>
+                    val settings = WidgetSettings(style.id).with(requireNotNull(element.toggle), true).with(option, form)
+                    var x = 12
+                    sizes.forEach { (width, height) ->
+                        canvas.save()
+                        canvas.translate(x * density, (12 + row * 270) * density)
+                        host(context, settings, width, height).draw(canvas)
+                        canvas.restore()
+                        x += width + 12
+                    }
+                }
+                File(requireNotNull(instrumentation.targetContext.getExternalFilesDir(null)), "weather-$form.png").outputStream().use {
+                    sheet.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                sheet.recycle()
+            }
         }
     }
 

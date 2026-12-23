@@ -51,7 +51,7 @@ sealed interface Feed {
 }
 
 enum class DateShape { FULL, LONG, SHORT_FULL, SHORT }
-enum class Message { NO_NAME_DAY, NO_BIRTHDAYS, NO_EVENTS, NOTHING_UPCOMING, CONTACTS_MISSING, CALENDAR_MISSING }
+enum class Message { NO_NAME_DAY, NO_BIRTHDAYS, NO_EVENTS, NOTHING_UPCOMING, CONTACTS_MISSING, CALENDAR_MISSING, WEATHER_PLACE_MISSING, WEATHER_WAITING }
 
 /** Localized wording. The Android implementation reads the string resources. */
 interface WidgetTexts {
@@ -73,4 +73,5 @@ interface WidgetTexts {
     fun birthday(name: String): String
     fun nameDay(name: String): String
     fun message(message: Message): String
+    fun sky(sky: Sky, night: Boolean): String
 }

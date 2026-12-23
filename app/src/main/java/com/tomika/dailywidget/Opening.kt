@@ -11,8 +11,10 @@ import com.tomika.dailywidget.style.Origin
 import com.tomika.dailywidget.style.SharedOptions
 import com.tomika.dailywidget.style.TapAction
 import com.tomika.dailywidget.style.TapMode
+import com.tomika.dailywidget.style.TapOptions
 import com.tomika.dailywidget.style.Upcoming
 import com.tomika.dailywidget.style.Values
+import com.tomika.dailywidget.style.WidgetPart
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -26,29 +28,38 @@ object Opening {
         null -> null
     }
 
-    fun action(context: Context, values: Values, item: Upcoming): TapAction? = when (values[SharedOptions.tap(item.kind)]) {
-        // Occurrences of one event differ only in their extras, which do not keep pending intents apart.
-        TapMode.OPEN -> intent(item)?.let { TapAction(pending(context, item.id.hashCode(), it), context.getString(R.string.open_description, item.title)) }
-        TapMode.CALENDAR -> calendar(context, item.date)
-        TapMode.SETTINGS -> settings(context)
-        TapMode.NOTHING -> nothing(values)
-    }
+    fun action(context: Context, values: Values, item: Upcoming): TapAction? =
+        action(context, values, SharedOptions.tap(item.kind), item.date) {
+            // Occurrences of one event differ only in their extras, which do not keep pending intents apart.
+            intent(item)?.let { TapAction(pending(context, item.id.hashCode(), it), context.getString(R.string.open_description, item.title)) }
+        }
 
-    fun date(context: Context, values: Values, today: LocalDate): TapAction? = when (values[SharedOptions.tapDate]) {
-        TapMode.OPEN, TapMode.CALENDAR -> calendar(context, today)
-        TapMode.SETTINGS -> settings(context)
-        TapMode.NOTHING -> nothing(values)
-    }
+    fun part(context: Context, values: Values, today: LocalDate, part: WidgetPart): TapAction? = action(context, values, when (part) {
+        WidgetPart.DATE -> SharedOptions.tapDate
+        WidgetPart.WEATHER -> SharedOptions.tapWeather
+    }, today)
 
     /** Everything that no other part covers. */
-    fun background(context: Context, values: Values, today: LocalDate): TapAction? = when (values[SharedOptions.tapBackground]) {
-        TapMode.OPEN, TapMode.CALENDAR -> calendar(context, today)
-        TapMode.SETTINGS -> settings(context)
-        TapMode.NOTHING -> null
-    }
+    fun background(context: Context, values: Values, today: LocalDate): TapAction? =
+        action(context, values, SharedOptions.tapBackground, today)
 
-    /** A part that does nothing has to keep the touch from the background, if that does something. */
-    private fun nothing(values: Values) = TapAction.NONE.takeIf { values[SharedOptions.tapBackground] != TapMode.NOTHING }
+    private fun action(context: Context, values: Values, options: TapOptions, date: LocalDate, open: () -> TapAction? = { null }): TapAction? =
+        when (values[options.mode]) {
+            TapMode.OPEN -> open()
+            TapMode.CALENDAR -> calendar(context, date)
+            TapMode.APP -> app(context, values[options.app])
+            TapMode.SETTINGS -> settings(context)
+            TapMode.NOTHING -> null
+            // A part that does nothing has to keep the touch from the background, if that does something.
+        } ?: TapAction.NONE.takeIf { values[SharedOptions.tapBackground.mode] != TapMode.NOTHING }
+
+    /** Null when no app was picked or it is no longer installed. */
+    private fun app(context: Context, name: String): TapAction? {
+        val app = InstalledApps.find(context, name) ?: return null
+        return TapAction(pending(context, 0, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)),
+            context.getString(R.string.open_description, app.label))
+    }
 
     private fun calendar(context: Context, date: LocalDate): TapAction {
         val noon = date.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

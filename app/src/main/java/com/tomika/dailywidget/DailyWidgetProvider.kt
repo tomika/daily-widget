@@ -15,7 +15,10 @@ class DailyWidgetProvider : AppWidgetProvider() {
     }
 
     /** The last widget was removed. */
-    override fun onDisabled(context: Context) = RefreshAlarm.cancel(context)
+    override fun onDisabled(context: Context) {
+        RefreshAlarm.cancel(context)
+        WeatherJob.cancel(context)
+    }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { appWidgetId ->

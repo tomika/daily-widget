@@ -34,6 +34,7 @@ object FakeTexts : WidgetTexts {
     override fun birthday(name: String) = "$name születésnapja"
     override fun nameDay(name: String) = "$name névnapja"
     override fun message(message: Message) = message.name
+    override fun sky(sky: Sky, night: Boolean) = sky.name
 }
 
 object Samples {
@@ -47,11 +48,12 @@ object Samples {
         Upcoming(UpcomingKind.EVENT, today.plusDays(1), "Családi vacsora", LocalTime.of(18, 0)),
         Upcoming(UpcomingKind.EVENT, today.plusDays(5), "Fogorvos", LocalTime.of(9, 0)))
     fun data(birthdayFeed: Feed = Feed.Ready(birthdays), eventFeed: Feed = Feed.Ready(events), name: String = "Viktória",
-             pastNames: List<Upcoming> = emptyList()) =
-        WidgetData(today, mapOf(NameDaySource.key to NameDays(Upcoming(UpcomingKind.NAME_DAY, today, name, id = "name"), pastNames), BirthdaySource.key to birthdayFeed, EventSource.key to eventFeed))
+             pastNames: List<Upcoming> = emptyList(), weather: WeatherState = WeatherSource.sample(today)) =
+        WidgetData(today, mapOf(NameDaySource.key to NameDays(Upcoming(UpcomingKind.NAME_DAY, today, name, id = "name"), pastNames), BirthdaySource.key to birthdayFeed, EventSource.key to eventFeed, WeatherSource.key to weather))
 }
 
 fun WidgetSettings.plan(width: Int, height: Int, data: WidgetData = Samples.data(), dark: Boolean = false) =
     style.layout(Scene(data, resolve(), dark, width.toFloat(), height.toFloat(), FakeTexts, FakeMeasurer))
 val WidgetPlan.labels get() = items.filterIsInstance<Label>()
+val WidgetPlan.dates get() = parts.filter { it.part == WidgetPart.DATE }.map { it.bounds }
 val WidgetPlan.texts get() = labels.map { it.text }

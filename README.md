@@ -5,6 +5,7 @@ Android home screen widget showing:
 - Hungarian name day
 - upcoming birthdays from contacts
 - upcoming calendar events
+- the weather of a chosen place (off by default)
 
 ## Styles
 
@@ -35,11 +36,20 @@ Each style remembers its own changes and can be reset separately.
 
 The document picker grants access only to the selected file; no broad storage permission is needed.
 All widget instances share the same settings; change them from the app icon or, from Android 12 on, by holding the widget.
-Tapping an event or the date opens the calendar and tapping a birthday opens the contact; what each part opens (its content, the calendar, the settings or nothing) can be chosen separately.
+Tapping an event or the date opens the calendar and tapping a birthday opens the contact; what each part opens (its content, the calendar, any installed app, the settings or nothing) can be chosen separately.
 The widget refreshes itself when an event ends and at midnight; to save power Android may delay this by about 10 minutes.
 Widgets can start at 1×1 and resize in both directions. Smaller sizes show less, starting with what comes next.
 An empty date pattern uses the language default; custom patterns use Java DateTimeFormatter date fields.
 Settings saved by versions without styles are kept as the Classic style.
+
+## Weather
+
+Forecasts and the place search come from [Open-Meteo.com](https://open-meteo.com/), whose data is available under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The service needs no key and is free for
+[non-commercial use](https://open-meteo.com/en/terms) only.
+The weather is off by default. The app sends the name typed into the place search and the coordinates of the chosen place,
+rounded to about a kilometer; it does not ask for the location of the device. The forecast is downloaded about once an hour when there is
+a connection, and the last one is used until then. Nothing else in the app uses the internet.
 
 ## Name day data
 

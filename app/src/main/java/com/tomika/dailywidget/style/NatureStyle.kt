@@ -23,8 +23,9 @@ object NatureStyle : WidgetStyle {
     override val id = "nature"
     override val label = R.string.style_nature
     override val palette = PaletteOption("palette", R.string.colors, Palettes.all,
-        Traits(resets = listOf("name.color", "background.color") + ListOptions.COLORS)) { Palettes.MEADOW }
+        Traits(resets = listOf("name.color", "background.color", WeatherOptions.COLOR) + ListOptions.COLORS)) { Palettes.MEADOW }
     val lists = ListOptions(ListForm.SEPARATE, 70)
+    val weather = WeatherOptions()
 
     val dateOn = ToggleOption("date.on", R.string.show) { true }
     // The wood has the same color in every palette, and so does what is written on it.
@@ -47,12 +48,12 @@ object NatureStyle : WidgetStyle {
         ElementSpec(Elements.STYLE, R.string.element_style, R.string.element_style, listOf(palette, lists.form, lists.first, SharedOptions.theme)),
         ElementSpec(Elements.DATE, R.string.section_date, R.string.section_date, date.settings, dateOn),
         ElementSpec(Elements.NAME_DAY, R.string.section_nameday, R.string.section_nameday, name.settings + SharedOptions.nameDayKeep, nameOn),
-        lists.birthdayElement, lists.eventElement,
+        lists.birthdayElement, lists.eventElement, weather.element,
         ElementSpec(BRANCH, R.string.element_branch, R.string.element_branch, listOf(branchLook, branchTouch), branchOn),
         ElementSpec(Elements.BACKGROUND, R.string.element_background, R.string.element_background, listOf(background, backgroundOpacity, radius))
     )
 
-    override fun sources(values: Values) = listOfNotNull(NameDaySource.takeIf { values[nameOn] }) + lists.sources(values)
+    override fun sources(values: Values) = listOfNotNull(NameDaySource.takeIf { values[nameOn] }) + lists.sources(values) + weather.sources(values)
 
     override fun layout(scene: Scene): WidgetPlan = Composer(scene).compose()
 
@@ -64,6 +65,7 @@ object NatureStyle : WidgetStyle {
         private val shadow = v[backgroundOpacity] < 40 && tones.ink.isLight()
         private val nameDays = s.data[NameDaySource.key].takeIf { v[nameOn] }
         private val names = nameDays?.today?.title?.ifBlank { s.texts.message(Message.NO_NAME_DAY) }
+        private val forecast = WeatherBlock(s, weather, out, shadow)
         private val content = UpcomingLists(s, lists, out, tones, nameDays, 4f, shadow)
         private val slim = s.height < 104
         private val edge = if (slim) 6f else 12f
@@ -109,7 +111,7 @@ object NatureStyle : WidgetStyle {
                 out.label(Bounds(left + size * .16f, y - lineHeight / 2, left + size * .84f, y + lineHeight / 2), text, small, Align.CENTER)
             }
             out.zone(Elements.DATE, bounds)
-            out.tapDate(bounds.copy(top = max(top, covered)))
+            out.tapPart(WidgetPart.DATE, bounds.copy(top = max(top, covered)))
         }
 
         /** Leaves 2 dp to spare, because a rounding difference would cut the text. */
@@ -122,8 +124,23 @@ object NatureStyle : WidgetStyle {
             nameDays?.today?.takeIf { it.title.isNotBlank() }?.let { out.tap(it, area) }
         }
 
-        private fun rows(area: Bounds) {
-            if (area.width < 90) return
+        /** The [corner] is free for the weather, if there is not enough room for it above the lists. */
+        private fun rows(whole: Bounds, corner: Bounds? = null) {
+            if (whole.width < 90) return
+            val reserve = if (content.next() == null) 0f else content.rowHeight + 4
+            val height = forecast.height(whole.width, whole.height, reserve)
+            val area = when {
+                height == 0f -> whole
+                height + reserve > whole.height && corner != null && forecast.ready != null &&
+                    corner.width >= forecast.briefWidth && corner.height >= forecast.rowHeight -> whole.also { forecast.drawBrief(corner) }
+                // Too low for both: the weather shares the row of what comes next.
+                height + reserve > whole.height && whole.width >= 130 && content.rowHeight <= whole.height ->
+                    forecast.drawBrief(whole.copy(bottom = whole.top + content.rowHeight))?.let { whole.copy(right = it - 8) } ?: whole
+                else -> {
+                    forecast.draw(whole.copy(bottom = whole.top + height))
+                    whole.copy(top = whole.top + height + 4)
+                }
+            }
             val rows = content.arrange(area.width, content.capacity(area.height))
             rows.draw(area.left, area.top + max(0f, min(12f, (area.height - rows.height) / 2)))
         }
@@ -138,10 +155,12 @@ object NatureStyle : WidgetStyle {
         }
 
         private fun strip() {
-            val right = min(s.width - 12, branch(min(s.height, s.width * .24f)) - 2)
+            val free = min(s.width - 12, branch(min(s.height, s.width * .24f)) - 2)
             val size = min(s.height - 2 * edge, s.width * .3f)
             slice(edge, (s.height - size) / 2, size)
             val left = if (v[dateOn]) edge + size + 10 else 14f
+            val weather = Bounds(free - forecast.compactWidth, edge, free, s.height - edge)
+            val right = if (weather.left - left >= 100 && forecast.drawCompact(weather)) weather.left - 8 else free
             val next = content.next()
             val room = s.height - 2 * edge
             val showNext = next != null && right - left >= 90 && content.rowHeight <= room
@@ -189,7 +208,7 @@ object NatureStyle : WidgetStyle {
                 name(Bounds(14f, y, s.width - 14, y + height), it)
                 y += height + 4
             }
-            rows(Bounds(14f, y, s.width - 14, s.height - 10))
+            rows(Bounds(14f, y, s.width - 14, s.height - 10), Bounds(left, top, s.width - 14, max(top, bottom)).takeIf { next == null && size > 0 })
         }
     }
 

@@ -10,6 +10,7 @@ import com.tomika.dailywidget.BirthdayUtils
 import com.tomika.dailywidget.DismissedItems
 import com.tomika.dailywidget.NameDayStore
 import com.tomika.dailywidget.R
+import com.tomika.dailywidget.WeatherStore
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -52,7 +53,8 @@ object WidgetDataLoader {
         return WidgetData(today, mapOf(
             NameDaySource.key to NameDaySource.days(names, today, values[SharedOptions.nameDayKeep], emptySet()),
             BirthdaySource.key to BirthdaySource.sample(context, values, today),
-            EventSource.key to EventSource.sample(context, values, today)))
+            EventSource.key to EventSource.sample(context, values, today),
+            WeatherSource.key to WeatherSource.sample(today)))
     }
 }
 
@@ -167,5 +169,24 @@ object EventSource : WidgetDataSource<Feed> {
             event(today, R.string.sample_event_one, 17, 30),
             event(today.plusDays(1), R.string.sample_event_two, 18),
             event(today.plusDays(4), R.string.sample_event_three, 9)))
+    }
+}
+
+/** Only reads what WeatherJob has downloaded, so that a refresh never waits for the network. */
+object WeatherSource : WidgetDataSource<WeatherState> {
+    override val key = DataKey<WeatherState>("weather")
+    override val permission: String? = null
+
+    override fun load(request: LoadRequest): WeatherState {
+        val place = request.values[SharedOptions.weatherPlace]
+        if (place == Place.NONE) return WeatherState.PlaceMissing
+        return WeatherStore.load(request.context, place, request.now.zone)?.at(request.now.toLocalDateTime()) ?: WeatherState.Waiting
+    }
+
+    fun sample(today: LocalDate): WeatherState {
+        val skies = listOf(Sky.PARTLY, Sky.RAIN, Sky.CLOUDY, Sky.CLEAR, Sky.SNOW, Sky.CLEAR, Sky.FOG)
+        return WeatherState.Ready(WeatherHour(today.atTime(12, 0), 6.2, Sky.PARTLY, false), skies.mapIndexed { index, sky ->
+            WeatherDay(today.plusDays(index.toLong()), sky, index % 3 - 1.0, 8.0 - index % 4, if (sky == Sky.RAIN) 80 else 20)
+        })
     }
 }

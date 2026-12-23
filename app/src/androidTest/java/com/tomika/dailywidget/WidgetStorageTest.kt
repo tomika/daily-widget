@@ -7,7 +7,9 @@ import com.tomika.dailywidget.style.*
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 
 class WidgetStorageTest {
@@ -55,6 +57,25 @@ class WidgetStorageTest {
         assertEquals(setOf("birthday:key@2026-12-22"), DismissedItems.load(context))
         DismissedItems.clear(context)
         assertEquals(emptySet<String>(), DismissedItems.load(context))
+    }
+
+    @Test fun forecastsAreKeptForTheirPlaceOnly() {
+        val json = """{"hourly":{"time":["2026-12-23T10:00","2026-12-23T11:00"],"temperature_2m":[1.5,null],"weather_code":[61,3],"is_day":[0,1]},
+            "daily":{"time":["2026-12-23"],"weather_code":[95],"temperature_2m_min":[-2.4],"temperature_2m_max":[3.0],"precipitation_probability_max":[null]}}"""
+        val zone = ZoneId.of("Europe/Budapest")
+        val place = Place("Szeged", 46.25, 20.15)
+        val now = Instant.parse("2026-12-23T09:30:00Z")
+        WeatherStore.save(context, place, zone, json, now)
+        val today = LocalDate.of(2026, 12, 23)
+        assertEquals(WeatherState.Ready(WeatherHour(today.atTime(10, 0), 1.5, Sky.RAIN, true), listOf(WeatherDay(today, Sky.THUNDER, -2.4, 3.0, null))),
+            WeatherStore.load(context, place, zone)?.at(today.atTime(10, 30)))
+        // An hour without data is not made up.
+        assertNull(WeatherStore.load(context, place, zone)?.at(today.atTime(11, 30)))
+        assertTrue(WeatherStore.fresh(context, place, zone, now.plusSeconds(1800)))
+        assertFalse(WeatherStore.fresh(context, place, zone, now.plusSeconds(3600)))
+        val other = place.copy(latitude = 47.5)
+        assertNull(WeatherStore.load(context, other, zone))
+        assertFalse(WeatherStore.fresh(context, other, zone, now))
     }
 
     @Test fun textsFollowTheLanguage() {

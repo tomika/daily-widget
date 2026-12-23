@@ -31,9 +31,10 @@ object ClassicStyle : WidgetStyle {
     val events = Section(Elements.EVENTS, R.string.section_events, R.string.tab_events, 14, bold = false, italic = false,
         extra = listOf(SharedOptions.eventDays, SharedOptions.eventKeep), source = EventSource)
     val sections = listOf(date, name, birthdays, events)
+    val weather = WeatherOptions()
 
     override val palette = PaletteOption("palette", R.string.colors, listOf(Palettes.PLAIN) + Palettes.all,
-        Traits(resets = sections.map { "${it.id}.color" } + "background.color")) { Palettes.PLAIN }
+        Traits(resets = sections.map { "${it.id}.color" } + "background.color" + WeatherOptions.COLOR)) { Palettes.PLAIN }
     val mode = choice("layout", R.string.layout_mode, LayoutMode.entries,
         listOf(R.string.mode_auto, R.string.layout_vertical, R.string.layout_horizontal, R.string.layout_grid)) { LayoutMode.AUTO }
     val columns = NumberOption("columns", R.string.columns, 1, 4, NumberUnit.COUNT,
@@ -56,12 +57,12 @@ object ClassicStyle : WidgetStyle {
 
     override val elements = listOf(ElementSpec(Elements.STYLE, R.string.element_style, R.string.element_style,
         listOf(palette, mode, columns, gap, minPanelWidth, order, marginTop, marginRight, marginBottom, marginLeft, SharedOptions.theme))) +
-        sections.map { it.element } +
+        sections.map { it.element } + weather.element +
         ElementSpec(Elements.BACKGROUND, R.string.element_background, R.string.element_background,
             listOf(background, opacityLight, opacityDark, radius))
 
     override fun sources(values: Values) = listOfNotNull(NameDaySource.takeIf { values[name.on] },
-        BirthdaySource.takeIf { values[birthdays.on] }, EventSource.takeIf { values[events.on] })
+        BirthdaySource.takeIf { values[birthdays.on] }, EventSource.takeIf { values[events.on] }) + weather.sources(values)
 
     private fun margin(side: String, label: Int) =
         NumberOption("margin.$side", label, 0, 48, NumberUnit.DP, traits = Traits(advanced = true)) { 8 }
@@ -136,13 +137,22 @@ object ClassicStyle : WidgetStyle {
         val whole = Bounds(0f, 0f, scene.width, scene.height)
         out.fill(whole, scene.color(background).withOpacity(v[if (scene.dark) opacityDark else opacityLight]), v[radius])
         out.zone(Elements.BACKGROUND, whole)
-        val rows = rows(v, scene.width, scene.height)
+        // The weather takes the lower edge, if at least one line of text still fits above it.
+        val forecast = WeatherBlock(scene, weather, out, false)
+        val width = scene.width - v[marginLeft] - v[marginRight]
+        val bottom = scene.height - v[marginBottom]
+        val both = panels(v).isNotEmpty()
+        val weatherHeight = if (width < 40) 0f else forecast.height(width, bottom - v[marginTop] - if (both) 24 else 0, 24f)
+        val shown = weatherHeight > 0
+        if (shown) forecast.draw(Bounds(v[marginLeft].toFloat(), bottom - weatherHeight, scene.width - v[marginRight], bottom))
+        val height = if (shown) scene.height - weatherHeight - 4 else scene.height
+        val rows = rows(v, scene.width, height)
         val count = if (v[mode] == LayoutMode.GRID) v[columns] else rows.firstOrNull()?.size ?: return out.build()
         val gap = v[gap].toFloat()
         val left = v[marginLeft].toFloat()
         val top = v[marginTop].toFloat()
         val cellWidth = (scene.width - left - v[marginRight] - gap * (count - 1)) / count
-        val rowHeight = (scene.height - top - v[marginBottom] - gap * (rows.size - 1)) / max(1, rows.size)
+        val rowHeight = (height - top - v[marginBottom] - gap * (rows.size - 1)) / max(1, rows.size)
         rows.forEachIndexed { rowIndex, panels ->
             panels.forEachIndexed { column, panel ->
                 val x = left + column * (cellWidth + gap)
@@ -186,7 +196,7 @@ object ClassicStyle : WidgetStyle {
                 val area = bounds.copy(left = x, right = x + widths[index] + space / 2, bottom = bounds.top + s.measure.lineHeight(part.look))
                 if (parts.size == 2 && index == 0) out.zone(part.section.id, area.copy(bottom = bounds.bottom))
                 part.lines.single().item?.let { out.tap(it, area) }
-                if (part.section == date) out.tapDate(area)
+                if (part.section == date) out.tapPart(WidgetPart.DATE, area)
                 x += widths[index] + space
             }
             return
@@ -201,7 +211,7 @@ object ClassicStyle : WidgetStyle {
                 val rows = minOf(s.measure.lines(line.text, part.look, bounds.width), maxLines - used)
                 val bottom = y + rows * s.measure.lineHeight(part.look)
                 line.item?.let { out.tap(it, bounds.copy(top = y, bottom = bottom)) }
-                if (part.section == date) out.tapDate(bounds.copy(top = y, bottom = bottom))
+                if (part.section == date) out.tapPart(WidgetPart.DATE, bounds.copy(top = y, bottom = bottom))
                 used += rows
                 y = bottom
             }
