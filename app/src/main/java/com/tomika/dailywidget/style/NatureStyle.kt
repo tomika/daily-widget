@@ -37,6 +37,8 @@ object NatureStyle : WidgetStyle {
     val branchLook = choice("branch.season", R.string.season, BranchLook.entries, listOf(R.string.season_auto,
         R.string.season_spring, R.string.season_summer, R.string.season_autumn, R.string.season_winter)) { BranchLook.SPRING }
 
+    val branchTouch = ToggleOption("branch.touch", R.string.branch_animate) { true }
+
     val background = ColorOption("background.color", R.string.color, true) { _, tones -> tones.background }
     val backgroundOpacity = opacity("background.opacity") { 100 }
     val radius = NumberOption("background.radius", R.string.corner_radius, 0, 36, NumberUnit.DP, 4) { 28 }
@@ -46,7 +48,7 @@ object NatureStyle : WidgetStyle {
         ElementSpec(Elements.DATE, R.string.section_date, R.string.section_date, date.settings, dateOn),
         ElementSpec(Elements.NAME_DAY, R.string.section_nameday, R.string.section_nameday, name.settings + SharedOptions.nameDayKeep, nameOn),
         lists.birthdayElement, lists.eventElement,
-        ElementSpec(BRANCH, R.string.element_branch, R.string.element_branch, listOf(branchLook), branchOn),
+        ElementSpec(BRANCH, R.string.element_branch, R.string.element_branch, listOf(branchLook, branchTouch), branchOn),
         ElementSpec(Elements.BACKGROUND, R.string.element_background, R.string.element_background, listOf(background, backgroundOpacity, radius))
     )
 
@@ -83,7 +85,8 @@ object NatureStyle : WidgetStyle {
         private fun branch(size: Float): Float {
             if (!v[branchOn] || size < 30) return s.width
             val bounds = Bounds(s.width - size, 0f, s.width, size)
-            out.picture(bounds, (v[branchLook].season ?: Season.of(today)).branch, R.string.branch_touch)
+            out.picture(bounds, (v[branchLook].season ?: Season.of(today)).branch,
+                if (v[branchTouch]) R.string.branch_touch else 0)
             out.zone(BRANCH, bounds.copy(bottom = size * TWIGS))
             return bounds.left
         }

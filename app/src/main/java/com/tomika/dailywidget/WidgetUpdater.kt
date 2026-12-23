@@ -39,7 +39,8 @@ object WidgetUpdater {
             if (theme == WidgetTheme.AUTO) {
                 renderer.into(this, R.id.widget_dark, plan(context, settings, data, widthDp, heightDp, true), date, ::action)
             }
-            setOnClickPendingIntent(R.id.widget_container, Opening.settings(context, values))
+            // Null clears the touch of an earlier setting.
+            setOnClickPendingIntent(R.id.widget_container, Opening.background(context, values, data.today)?.intent)
         }
     }
 

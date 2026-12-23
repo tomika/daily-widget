@@ -151,6 +151,9 @@ class WidgetRenderingTest {
         else -> emptyList()
     }
 
+    private fun clickable(view: View): List<View> = listOf(view).filter { it.isClickable } +
+        if (view is ViewGroup) (0 until view.childCount).flatMap { clickable(view.getChildAt(it)) } else emptyList()
+
     /** The place of each line is calculated, because a RemoteViews layout cannot be asked for it. */
     @Test fun classicTouchAreasMatchTheRealLines() {
         val style = ClassicStyle
@@ -197,13 +200,19 @@ class WidgetRenderingTest {
             assertEquals(listOf(calendar, "Open: Next"), reacting(base.with(SharedOptions.dismissPast, DismissMode.NEVER)))
             assertEquals(listOf(calendar, "Dismiss: Past’s birthday", "Dismiss: Next’s birthday"),
                 reacting(base.with(SharedOptions.dismissUpcoming, DismissMode.DIRECT)))
-            listOf(TapMode.SETTINGS, TapMode.NOTHING).forEach {
-                assertEquals(listOf("Dismiss: Past’s birthday"), reacting(base.with(SharedOptions.tap, it)))
-            }
+            assertEquals(listOf("Open the settings", "Dismiss: Past’s birthday", calendar), reacting(
+                base.with(SharedOptions.tapDate, TapMode.SETTINGS).with(SharedOptions.tapBirthday, TapMode.CALENDAR)))
+            val silent = base.with(SharedOptions.tapDate, TapMode.NOTHING).with(SharedOptions.tapBirthday, TapMode.NOTHING)
+            assertEquals(listOf("Dismiss: Past’s birthday"), reacting(silent))
+            // Parts without an action may not pass their touch on to the background.
+            fun blocked(settings: WidgetSettings) = clickable(parceled(WidgetUpdater.createViews(context, settings, data, 340f, 260f))
+                .apply(context, null)).count { it.id == View.NO_ID }
+            assertEquals(0, blocked(silent))
+            assertEquals(2, blocked(silent.with(SharedOptions.tapBackground, TapMode.SETTINGS)))
         }
         val values = base.with(SharedOptions.dismissUpcoming, DismissMode.DIRECT).resolve()
         fun intent(id: String, past: Boolean) = requireNotNull(Dismissal.action(context, values, today,
-            Upcoming(UpcomingKind.EVENT, today, "X", past = past, id = id))).intent
+            Upcoming(UpcomingKind.EVENT, today, "X", past = past, id = id))?.intent)
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             assertTrue(intent("event:1@2", true).isActivity)
             assertTrue(intent("event:1@2", false).isBroadcast)
@@ -225,8 +234,10 @@ class WidgetRenderingTest {
         // Two occurrences of a repeated event must not share their pending intent.
         assertNotEquals(Opening.action(context, open, event(10))?.intent, Opening.action(context, open, event(20))?.intent)
         assertNotNull(Opening.date(context, open, today))
-        assertNull(Opening.settings(context, open))
-        assertNotNull(Opening.settings(context, WidgetSettings("sheet").with(SharedOptions.tap, TapMode.SETTINGS).resolve()))
+        assertNull(Opening.background(context, open, today))
+        listOf(TapMode.CALENDAR, TapMode.SETTINGS).forEach {
+            assertNotNull(Opening.background(context, WidgetSettings("sheet").with(SharedOptions.tapBackground, it).resolve(), today)?.intent)
+        }
     }
 
     /** The launcher runs the animation, so nothing but the drawable may be needed for it. */

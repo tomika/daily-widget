@@ -49,6 +49,12 @@ class NatureStyleTest {
             List(3) { Season.AUTUMN } + Season.WINTER, seasons)
     }
 
+    @Test fun theBranchCanBeKeptStill() {
+        val still = nature.with(NatureStyle.branchTouch, false).plan(358, 170)
+        assertEquals(nature.plan(358, 170).pictures().size, still.pictures().size)
+        assertTrue(still.pictures().all { it.touchLabel == 0 })
+    }
+
     @Test fun hiddenPartsLeaveTheirPlaceToTheRest() {
         val plain = nature.with(NatureStyle.branchOn, false).with(NatureStyle.dateOn, false).plan(358, 170)
         assertTrue(plain.pictures().isEmpty())

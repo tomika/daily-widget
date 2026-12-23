@@ -52,6 +52,7 @@ internal class SettingControls(
     /** The two most telling values of an element, for the list of all settings. */
     fun summary(element: ElementSpec): String {
         val current = values
+        if (element == SharedOptions.tapping) return ui.string(R.string.tap_summary)
         if (element == SharedOptions.dismissal) return element.settings.filterIsInstance<ChoiceOption<*>>()
             .joinToString("\n") { "${ui.string(it.label)}: ${label(it, current).lowercase()}" }
         if (element.toggle?.let { current[it] } == false) return ui.string(R.string.hidden)

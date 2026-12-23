@@ -30,7 +30,12 @@ class PaintMeasurer(context: Context) : TextMeasurer {
 }
 
 /** What happens when an item is tapped, and how screen readers call it. */
-class TapAction(val intent: PendingIntent, val label: String)
+class TapAction(val intent: PendingIntent?, val label: String) {
+    companion object {
+        /** Takes the touch without doing anything. */
+        val NONE = TapAction(null, "")
+    }
+}
 
 /**
  * Draws a [WidgetPlan] with views that every launcher supports. Each item is a full-size view whose
@@ -48,7 +53,9 @@ class PlanRenderer(private val context: Context) {
         val taps = plan.dates.map { date to it } + plan.taps.map { (item, bounds) -> action(item) to bounds }
         taps.forEach { (tapped, bounds) ->
             if (tapped == null) return@forEach
-            parent.addView(container, RemoteViews(context.packageName, R.layout.widget_tap).apply {
+            if (tapped.intent == null) parent.addView(container, RemoteViews(context.packageName, R.layout.widget_untappable).apply {
+                place(R.id.widget_tap, bounds, plan)
+            }) else parent.addView(container, RemoteViews(context.packageName, R.layout.widget_tap).apply {
                 place(R.id.widget_tap, bounds, plan)
                 setOnClickPendingIntent(R.id.widget_tap_target, tapped.intent)
                 setContentDescription(R.id.widget_tap_target, tapped.label)

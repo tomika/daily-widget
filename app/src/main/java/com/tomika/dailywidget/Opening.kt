@@ -26,22 +26,38 @@ object Opening {
         null -> null
     }
 
-    fun action(context: Context, values: Values, item: Upcoming): TapAction? {
-        if (values[SharedOptions.tap] != TapMode.OPEN) return null
+    fun action(context: Context, values: Values, item: Upcoming): TapAction? = when (values[SharedOptions.tap(item.kind)]) {
         // Occurrences of one event differ only in their extras, which do not keep pending intents apart.
-        return intent(item)?.let { TapAction(pending(context, item.id.hashCode(), it), context.getString(R.string.open_description, item.title)) }
+        TapMode.OPEN -> intent(item)?.let { TapAction(pending(context, item.id.hashCode(), it), context.getString(R.string.open_description, item.title)) }
+        TapMode.CALENDAR -> calendar(context, item.date)
+        TapMode.SETTINGS -> settings(context)
+        TapMode.NOTHING -> nothing(values)
     }
 
-    fun date(context: Context, values: Values, today: LocalDate): TapAction? {
-        if (values[SharedOptions.tap] != TapMode.OPEN) return null
-        val noon = today.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    fun date(context: Context, values: Values, today: LocalDate): TapAction? = when (values[SharedOptions.tapDate]) {
+        TapMode.OPEN, TapMode.CALENDAR -> calendar(context, today)
+        TapMode.SETTINGS -> settings(context)
+        TapMode.NOTHING -> nothing(values)
+    }
+
+    /** Everything that no other part covers. */
+    fun background(context: Context, values: Values, today: LocalDate): TapAction? = when (values[SharedOptions.tapBackground]) {
+        TapMode.OPEN, TapMode.CALENDAR -> calendar(context, today)
+        TapMode.SETTINGS -> settings(context)
+        TapMode.NOTHING -> null
+    }
+
+    /** A part that does nothing has to keep the touch from the background, if that does something. */
+    private fun nothing(values: Values) = TapAction.NONE.takeIf { values[SharedOptions.tapBackground] != TapMode.NOTHING }
+
+    private fun calendar(context: Context, date: LocalDate): TapAction {
+        val noon = date.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val uri = ContentUris.appendId(CalendarContract.CONTENT_URI.buildUpon().appendPath("time"), noon).build()
         return TapAction(pending(context, 0, view(uri)), context.getString(R.string.open_calendar))
     }
 
-    /** Null clears the touch of an earlier setting. */
-    fun settings(context: Context, values: Values): PendingIntent? =
-        if (values[SharedOptions.tap] == TapMode.SETTINGS) pending(context, 0, Intent(context, WidgetConfigActivity::class.java)) else null
+    private fun settings(context: Context) = TapAction(pending(context, 0, Intent(context, WidgetConfigActivity::class.java)),
+        context.getString(R.string.open_settings))
 
     private fun view(uri: Uri) = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     private fun pending(context: Context, code: Int, intent: Intent) =

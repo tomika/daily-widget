@@ -245,13 +245,16 @@
     <string name="season_autumn">"Ősz"</string>
     <string name="season_winter">"Tél"</string>
     <string name="tap_title">"Érintés a widgeten"</string>
-    <string name="tap_mode">"Érintésre"</string>
-    <string name="tap_open">"Megnyitás"</string>
     <string name="tap_settings">"Beállítások"</string>
     <string name="tap_nothing">"Semmi"</string>
-    <string name="tap_explanation">"Megnyitáskor az esemény és a dátum a naptárban, a születésnap a névjegyek között nyílik meg. Az eltüntethető elemekre az alábbi beállítás érvényes. Android 12-től a widgetet hosszan nyomva is elérhetők a beállítások, régebbi rendszeren az alkalmazás ikonjáról."</string>
+    <string name="tap_explanation">"A „Naptár” az elem napját nyitja meg. Az eltüntethető elemekre az alábbi beállítás érvényes. Android 12-től a widgetet hosszan nyomva is elérhetők a beállítások, régebbi rendszeren az alkalmazás ikonjáról."</string>
     <string name="open_action">"Megnyitás"</string>
     <string name="open_description">"Megnyitás: %1$s"</string>
     <string name="open_calendar">"Naptár megnyitása"</string>
     <string name="open_failed">"Nincs alkalmazás, amely meg tudná nyitni."</string>
+    <string name="tap_event">"Esemény"</string>
+    <string name="tap_contact">"Névjegy"</string>
+    <string name="tap_summary">"Részenként megadható, mi nyíljon meg"</string>
+    <string name="open_settings">"Beállítások megnyitása"</string>
+    <string name="branch_animate">"Megmozdul érintésre"</string>
 </resources>
