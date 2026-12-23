@@ -16,7 +16,7 @@ class WeatherOptions {
         listOf(R.string.weather_now, R.string.weather_today, R.string.weather_days)) { WeatherForm.TODAY }
     val type = type("weather", 10, 30, { 14 }, { false }, { false }, { WidgetFont.MODERN }) { _, tones -> tones.ink }
     val element = ElementSpec(Elements.WEATHER, R.string.section_weather, R.string.section_weather,
-        listOf(SharedOptions.weatherPlace, form) + type.settings + SharedOptions.weatherUnit, on)
+        listOf(SharedOptions.weatherAuto, SharedOptions.weatherPlace, form) + type.settings + SharedOptions.weatherUnit, on)
 
     fun sources(values: Values) = listOfNotNull(WeatherSource.takeIf { values[on] })
 
@@ -68,7 +68,11 @@ class WeatherBlock(private val s: Scene, options: WeatherOptions, private val ou
     }
 
     private fun message(area: Bounds) = out.label(area,
-        s.texts.message(if (state == WeatherState.PlaceMissing) Message.WEATHER_PLACE_MISSING else Message.WEATHER_WAITING), look, shadow = shadow)
+        s.texts.message(when (state) {
+            WeatherState.PlaceMissing -> Message.WEATHER_PLACE_MISSING
+            WeatherState.Locating -> Message.WEATHER_LOCATING
+            else -> Message.WEATHER_WAITING
+        }), look, shadow = shadow)
 
     private fun picture(sky: Sky, night: Boolean, x: Float, y: Float, size: Float = icon) =
         out.picture(Bounds(x, y, x + size, y + size), drawable(sky, night))

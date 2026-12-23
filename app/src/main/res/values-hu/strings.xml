@@ -273,7 +273,7 @@
     <string name="weather_place_missing">"Válassz települést az időjáráshoz"</string>
     <string name="weather_waiting">"Időjárás letöltése…"</string>
     <string name="weather_unreachable">"Az időjárás-szolgáltatás most nem érhető el. Ellenőrizd az internetkapcsolatot."</string>
-    <string name="weather_source">"Az adatok forrása: Open-Meteo.com. Az alkalmazás csak a keresett településnevet és a kiválasztott hely koordinátáit küldi el neki."</string>
+    <string name="weather_source">"Az adatok forrása: Open-Meteo.com. Az alkalmazás csak a keresett településnevet és a hely kerekített koordinátáit küldi el neki. Automatikus felismerésnél a település nevét a rendszer helyszolgáltatása adja."</string>
     <string name="sky_clear">"Derült"</string>
     <string name="sky_clear_night">"Derült"</string>
     <string name="sky_partly">"Részben felhős"</string>
@@ -284,4 +284,11 @@
     <string name="sky_thunder">"Zivatar"</string>
     <string name="tap_app">"App"</string>
     <string name="app_to_start">"Indítandó alkalmazás"</string>
+    <string name="place_auto">"Automatikus felismerés"</string>
+    <string name="weather_locating">"Település felismerése…"</string>
+    <string name="place_locating">"Felismerés…"</string>
+    <string name="place_retry">"Újra"</string>
+    <string name="location_missing">"Nincs hozzáférés a helyhez. Addig a kézzel választott település marad."</string>
+    <string name="location_failed">"A hely most nem állapítható meg. Ellenőrizd, hogy be van-e kapcsolva a helymeghatározás."</string>
+    <string name="location_background">"A hely most csak az alkalmazás megnyitásakor frissül. Ha mindig engedélyezed a hozzáférést, a widget magától is követi, merre jársz."</string>
 </resources>

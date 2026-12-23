@@ -7,6 +7,7 @@ import android.provider.CalendarContract
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
 import com.tomika.dailywidget.BirthdayUtils
+import com.tomika.dailywidget.DevicePlace
 import com.tomika.dailywidget.DismissedItems
 import com.tomika.dailywidget.NameDayStore
 import com.tomika.dailywidget.R
@@ -178,8 +179,8 @@ object WeatherSource : WidgetDataSource<WeatherState> {
     override val permission: String? = null
 
     override fun load(request: LoadRequest): WeatherState {
-        val place = request.values[SharedOptions.weatherPlace]
-        if (place == Place.NONE) return WeatherState.PlaceMissing
+        val place = DevicePlace.current(request.context, request.values)
+        if (place == Place.NONE) return if (DevicePlace.active(request.context, request.values)) WeatherState.Locating else WeatherState.PlaceMissing
         return WeatherStore.load(request.context, place, request.now.zone)?.at(request.now.toLocalDateTime()) ?: WeatherState.Waiting
     }
 

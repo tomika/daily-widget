@@ -42,6 +42,8 @@ sealed interface WeatherState {
     /** [days] begins with today. */
     data class Ready(val now: WeatherHour, val days: List<WeatherDay>) : WeatherState
     data object PlaceMissing : WeatherState
+    /** The place follows the device, which has not told its location yet. */
+    data object Locating : WeatherState
     /** Not downloaded yet, or too old to be true. */
     data object Waiting : WeatherState
 }

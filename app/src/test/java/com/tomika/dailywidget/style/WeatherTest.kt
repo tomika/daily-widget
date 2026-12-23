@@ -60,6 +60,7 @@ class WeatherTest {
     @Test fun aMissingPlaceAndAPendingDownloadAreExplained() {
         WidgetStyles.all.forEach { style ->
             assertTrue(Message.WEATHER_PLACE_MISSING.name in weather(style).plan(420, 260, Samples.data(weather = WeatherState.PlaceMissing)).texts)
+            assertTrue(Message.WEATHER_LOCATING.name in weather(style).plan(420, 260, Samples.data(weather = WeatherState.Locating)).texts)
             assertTrue(Message.WEATHER_WAITING.name in weather(style).plan(420, 260, Samples.data(weather = WeatherState.Waiting)).texts)
         }
     }

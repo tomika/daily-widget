@@ -59,6 +59,23 @@ class WidgetStorageTest {
         assertEquals(emptySet<String>(), DismissedItems.load(context))
     }
 
+    /** Tests have the permissions of the app, so run this with and without access to the location. */
+    @Test fun theFoundPlaceCountsOnlyWithPermission() {
+        val picked = Place("Szeged", 46.25, 20.15)
+        val found = Place("Pécs", 46.07, 18.23)
+        val values = WidgetSettings("sheet").with(SharedOptions.weatherAuto, true).with(SharedOptions.weatherPlace, picked).resolve()
+        DevicePlace.save(context, found)
+        try {
+            assertEquals(found, DevicePlace.last(context))
+            val permitted = DevicePlace.permitted(context)
+            assertEquals(permitted, DevicePlace.active(context, values))
+            assertEquals(if (permitted) found else picked, DevicePlace.current(context, values))
+            assertEquals(picked, DevicePlace.current(context, WidgetSettings("sheet").with(SharedOptions.weatherPlace, picked).resolve()))
+            if (!permitted) assertNull(DevicePlace.find(context))
+        } finally { DevicePlace.forget(context) }
+        assertEquals(Place.NONE, DevicePlace.last(context))
+    }
+
     @Test fun forecastsAreKeptForTheirPlaceOnly() {
         val json = """{"hourly":{"time":["2026-12-23T10:00","2026-12-23T11:00"],"temperature_2m":[1.5,null],"weather_code":[61,3],"is_day":[0,1]},
             "daily":{"time":["2026-12-23"],"weather_code":[95],"temperature_2m_min":[-2.4],"temperature_2m_max":[3.0],"precipitation_probability_max":[null]}}"""

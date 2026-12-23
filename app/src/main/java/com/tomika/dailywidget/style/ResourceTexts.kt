@@ -67,6 +67,7 @@ class ResourceTexts(private val context: Context) : WidgetTexts {
         Message.CONTACTS_MISSING -> R.string.contacts_missing
         Message.CALENDAR_MISSING -> R.string.calendar_missing
         Message.WEATHER_PLACE_MISSING -> R.string.weather_place_missing
+        Message.WEATHER_LOCATING -> R.string.weather_locating
         Message.WEATHER_WAITING -> R.string.weather_waiting
     })
     override fun sky(sky: Sky, night: Boolean): String = context.getString(when (sky) {

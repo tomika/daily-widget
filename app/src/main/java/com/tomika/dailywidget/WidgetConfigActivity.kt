@@ -27,6 +27,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.tomika.dailywidget.style.ElementSpec
 import com.tomika.dailywidget.style.Elements
+import com.tomika.dailywidget.style.Place
 import com.tomika.dailywidget.style.SharedOptions
 import com.tomika.dailywidget.style.WidgetDataLoader
 import com.tomika.dailywidget.style.WidgetSettings
@@ -40,6 +41,7 @@ import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.time.LocalDate
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 
 /**
  * Three screens share one draft: the live canvas, the list of all settings and the name day calendar.
@@ -67,6 +69,10 @@ class WidgetConfigActivity : AppCompatActivity() {
     private var month = LocalDate.now().monthValue
     private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var pendingExport: String? = null
+    /** Found for the draft; stored together with it. */
+    private var located: Place? = null
+    private var locating = false
+    private var locateFailed = false
     private var saving = false
     private var bars = Insets.NONE
     private val worker = Executors.newSingleThreadExecutor()
@@ -81,6 +87,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         // After a permanent refusal the system no longer asks, so only its settings page can help.
         if (!granted) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
     }
+    /** Asked for when the automatic place is switched on; the row that is left after a refusal leads further. */
+    private val locationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { refreshControls() }
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importNames(uri)
     }
@@ -117,7 +125,11 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         setResult(RESULT_CANCELED)
-        controls = SettingControls(ui, { draft }, { dark }) { settings, structural ->
+        // Opening the app is the one moment when the location is available with every kind of permission.
+        if (savedInstanceState == null) backgroundTask({ WidgetUpdater.followDevice(this) }) {}
+        controls = SettingControls(ui, { draft }, { dark }, ::devicePlace) { settings, structural ->
+            val follows = settings.resolve()[SharedOptions.weatherAuto]
+            if (follows && !draft.resolve()[SharedOptions.weatherAuto] && !DevicePlace.permitted(this)) locationLauncher.launch(DevicePlace.PERMISSION)
             draft = settings
             // Forcing a mode also previews it.
             when (settings.resolve()[SharedOptions.theme]) {
@@ -126,7 +138,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 WidgetTheme.AUTO -> Unit
             }
             renderPreview()
-            if (structural) if (screen == Screen.CANVAS) renderSheet() else render(keepScroll = true)
+            if (structural) refreshControls()
         }
         root = LinearLayout(this)
         root.setBackgroundColor(ui.color(R.color.ui_ground))
@@ -181,13 +193,19 @@ class WidgetConfigActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         // Permissions may have changed in the system settings.
-        if (paused && screen != Screen.NAMES) if (screen == Screen.CANVAS) renderSheet() else render(keepScroll = true)
+        if (paused) refreshControls()
         paused = false
     }
 
     override fun onDestroy() {
         worker.shutdown()
         super.onDestroy()
+    }
+
+    private fun refreshControls() = when (screen) {
+        Screen.CANVAS -> renderSheet()
+        Screen.ALL -> render(keepScroll = true)
+        Screen.NAMES -> Unit
     }
 
     private fun dirty() = draft != original || names != originalNames
@@ -447,15 +465,67 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     /** Offers the permission right where its content is configured. */
     private fun permissionRow(spec: ElementSpec): View? {
+        if (spec.id == Elements.WEATHER) return if (!draft.resolve()[SharedOptions.weatherAuto] || DevicePlace.permitted(this)) null
+            else locationRow(R.string.location_missing) { permissionLauncher.launch(DevicePlace.PERMISSION) }
         val source = spec.source ?: return null
         val permission = source.permission ?: return null
-        if (source.permitted(this)) return null
-        return ui.row(8).apply {
-            background = ui.rounded(ui.color(R.color.ui_tint), 14)
-            setPadding(ui.dp(14), ui.dp(6), ui.dp(6), ui.dp(6))
-            addView(ui.text(ui.string(R.string.access_missing), 15f), ui.weighted())
-            addView(ui.primary(ui.string(R.string.grant_access)) { permissionLauncher.launch(permission) })
+        return if (source.permitted(this)) null else accessRow(R.string.access_missing) { permissionLauncher.launch(permission) }
+    }
+
+    /** Explains more than the other rows, so its button has a line of its own. */
+    private fun locationRow(text: Int, request: () -> Unit) = ui.column(8).apply {
+        background = ui.rounded(ui.color(R.color.ui_tint), 14)
+        setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+        addView(ui.text(ui.string(text), 15f))
+        addView(ui.primary(ui.string(R.string.grant_access)) { request() }, MATCH_PARENT, WRAP_CONTENT)
+    }
+
+    private fun accessRow(text: Int, request: () -> Unit) = ui.row(8).apply {
+        background = ui.rounded(ui.color(R.color.ui_tint), 14)
+        setPadding(ui.dp(14), ui.dp(6), ui.dp(6), ui.dp(6))
+        addView(ui.text(ui.string(text), 15f), ui.weighted())
+        addView(ui.primary(ui.string(R.string.grant_access)) { request() })
+    }
+
+    /** The found place; null while the place is picked by hand, also for want of the permission. */
+    private fun devicePlace(): View? {
+        if (!DevicePlace.active(this, draft.resolve())) return null
+        val place = located ?: DevicePlace.last(this)
+        if (place == Place.NONE && !locating && !locateFailed) locate()
+        return ui.column(8).apply {
+            val label = ui.string(R.string.place)
+            val name = when {
+                locating -> ui.string(R.string.place_locating)
+                place == Place.NONE -> ui.string(R.string.place_retry)
+                else -> place.name.ifEmpty { "${place.latitude}, ${place.longitude}" }
+            }
+            addView(ui.labelled(label, ui.button(name) { locate() }.apply {
+                contentDescription = "$label: $name"
+                isEnabled = !locating
+            }), MATCH_PARENT, WRAP_CONTENT)
+            if (locateFailed) addView(ui.caption(ui.string(R.string.location_failed)))
+            if (!DevicePlace.permittedInBackground(context)) addView(locationRow(R.string.location_background) {
+                locationLauncher.launch(DevicePlace.BACKGROUND_PERMISSION)
+            }, MATCH_PARENT, WRAP_CONTENT)
         }
+    }
+
+    /** Has a thread of its own, because it may take long and must not hold up saving. */
+    private fun locate() {
+        if (locating) return
+        locating = true
+        locateFailed = false
+        val context = applicationContext
+        thread {
+            val place = DevicePlace.find(context)
+            runOnUiThread {
+                locating = false
+                locateFailed = place == null
+                located = place ?: located
+                if (!isDestroyed) refreshControls()
+            }
+        }
+        root.post(::refreshControls)
     }
 
     private fun allSettings(panel: LinearLayout) {
@@ -628,9 +698,13 @@ class WidgetConfigActivity : AppCompatActivity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         val settings = draft
         val savedNames = names.toMap()
+        val place = located
         backgroundTask({
             WidgetSettingsStore.save(this, settings)
             NameDayStore.save(this, savedNames)
+            if (settings.resolve()[SharedOptions.weatherAuto]) place?.let { DevicePlace.save(this, it) } else DevicePlace.forget(this)
+            // A download that failed before starts over with the new settings.
+            WeatherJob.cancel(this)
             WidgetUpdater.refreshAll(this)
             if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 WidgetUpdater.refreshWidget(this, AppWidgetManager.getInstance(this), appWidgetId)

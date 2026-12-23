@@ -99,6 +99,8 @@ object SharedOptions {
     // Behavior belongs to no part of the drawing, so it is only on the list of all settings.
     val tapping = ElementSpec(Elements.TAP, R.string.tap_title, R.string.tap_title,
         listOf(tapEvent, tapBirthday, tapNameDay, tapDate, tapWeather, tapBackground).flatMap { listOf(it.mode, it.app) })
+    /** Off by default, because it needs the location of the device. */
+    val weatherAuto = ToggleOption("weather.auto", R.string.place_auto, shared) { false }
     val weatherPlace = PlaceOption("weather.place", R.string.place, shared)
     val weatherUnit = choice("weather.unit", R.string.unit, TemperatureUnit.entries,
         listOf(R.string.unit_celsius, R.string.unit_fahrenheit), Traits(shared = true)) { TemperatureUnit.CELSIUS }

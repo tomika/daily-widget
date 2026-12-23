@@ -36,6 +36,8 @@ internal class SettingControls(
     private val ui: ConfigUi,
     private val settings: () -> WidgetSettings,
     private val dark: () -> Boolean,
+    /** Stands in for the place picker while the place follows the device. */
+    private val devicePlace: () -> View?,
     /** [structural] changes may alter other controls, so they have to be rebuilt. */
     private val change: (settings: WidgetSettings, structural: Boolean) -> Unit
 ) {
@@ -101,7 +103,7 @@ internal class SettingControls(
         is ColorOption -> colors(setting)
         is TextOption -> field(setting)
         is OrderOption -> order(setting)
-        is PlaceOption -> picked(setting, values[setting].name) { pickers.place { set(setting, it, true) } }
+        is PlaceOption -> devicePlace() ?: picked(setting, values[setting].name) { pickers.place { set(setting, it, true) } }
         is AppOption -> picked(setting, InstalledApps.find(ui.context, values[setting])?.label.orEmpty()) { pickers.app { set(setting, it, true) } }
     }
 

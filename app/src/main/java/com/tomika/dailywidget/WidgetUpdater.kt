@@ -74,9 +74,20 @@ object WidgetUpdater {
         manager.updateAppWidget(appWidgetId, views)
     }
 
+    private fun ids(context: Context, manager: AppWidgetManager) =
+        manager.getAppWidgetIds(ComponentName(context, DailyWidgetProvider::class.java))
+
+    /** Looks again where the device is, if a widget shows the weather of that place. */
+    fun followDevice(context: Context) {
+        val settings = WidgetSettingsStore.load(context)
+        if (DevicePlace.active(context, settings.resolve()) && ids(context, AppWidgetManager.getInstance(context)).isNotEmpty()) {
+            WeatherJob.update(context, settings, now = true)
+        }
+    }
+
     fun refreshAll(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(ComponentName(context, DailyWidgetProvider::class.java))
+        val ids = ids(context, manager)
         if (ids.isEmpty()) return
         val settings = WidgetSettingsStore.load(context)
         val data = WidgetDataLoader.load(context, settings)

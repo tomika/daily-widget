@@ -273,7 +273,7 @@
     <string name="weather_place_missing">"Choose a place for the weather"</string>
     <string name="weather_waiting">"Downloading the weather…"</string>
     <string name="weather_unreachable">"The weather service cannot be reached now. Check your internet connection."</string>
-    <string name="weather_source">"Weather data by Open-Meteo.com. The app only sends it the place name you search for and the coordinates of the chosen place."</string>
+    <string name="weather_source">"Weather data by Open-Meteo.com. The app only sends it the place name you search for and the rounded coordinates of the place. When the place is detected automatically, the location service of the system supplies its name."</string>
     <string name="sky_clear">"Sunny"</string>
     <string name="sky_clear_night">"Clear"</string>
     <string name="sky_partly">"Partly cloudy"</string>
@@ -284,4 +284,11 @@
     <string name="sky_thunder">"Thunderstorm"</string>
     <string name="tap_app">"App"</string>
     <string name="app_to_start">"App to start"</string>
+    <string name="place_auto">"Detect automatically"</string>
+    <string name="weather_locating">"Finding your place…"</string>
+    <string name="place_locating">"Finding…"</string>
+    <string name="place_retry">"Try again"</string>
+    <string name="location_missing">"No access to the location. Until then the place picked by hand is used."</string>
+    <string name="location_failed">"The location cannot be determined now. Check that location is switched on."</string>
+    <string name="location_background">"The place is now only updated when you open the app. If you always allow access, the widget follows you by itself."</string>
 </resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The settings are worth keeping; where the device was is nobody else's business. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="device_place.xml" />
+    <exclude domain="sharedpref" path="weather.xml" />
+</full-backup-content>
