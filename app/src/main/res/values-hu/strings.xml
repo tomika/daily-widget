@@ -235,4 +235,14 @@
         <item quantity="one">"%1$d óra"</item>
         <item quantity="other">"%1$d óra"</item>
     </plurals>
+    <string name="style_nature">"Virágzó ág"</string>
+    <string name="palette_meadow">"Rét"</string>
+    <string name="element_branch">"Ág"</string>
+    <string name="branch_touch">"Ág: érintésre megmozdul"</string>
+    <string name="season">"Évszak"</string>
+    <string name="season_auto">"Dátum szerint"</string>
+    <string name="season_spring">"Tavasz"</string>
+    <string name="season_summer">"Nyár"</string>
+    <string name="season_autumn">"Ősz"</string>
+    <string name="season_winter">"Tél"</string>
 </resources>

@@ -8,7 +8,9 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import com.tomika.dailywidget.style.Picture
 import com.tomika.dailywidget.style.SharedOptions
 import com.tomika.dailywidget.style.WidgetData
 import com.tomika.dailywidget.style.WidgetPlan
@@ -22,17 +24,34 @@ internal class WidgetPreview(
     selected: String? = null, select: ((String) -> Unit)? = null
 ) : FrameLayout(context) {
     private val selectable = select != null
+    private val themed = settings.with(SharedOptions.theme, if (dark) WidgetTheme.DARK else WidgetTheme.LIGHT)
+    private val plan by lazy { WidgetUpdater.plan(context, themed, data, widthDp.toFloat(), heightDp.toFloat(), dark) }
 
     init {
-        val themed = settings.with(SharedOptions.theme, if (dark) WidgetTheme.DARK else WidgetTheme.LIGHT)
         // The inflater of an AppCompat activity would create views that do not accept RemoteViews calls.
         addView(WidgetUpdater.createViews(context, themed, data, widthDp.toFloat(), heightDp.toFloat()).apply(context.applicationContext, this).apply {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         })
         if (select != null) {
-            val plan = WidgetUpdater.plan(context, themed, data, widthDp.toFloat(), heightDp.toFloat(), dark)
             addView(Selector(context, plan, selected, select))
         }
+    }
+
+    /** Shows how the pictures of an element react to touch on the home screen. */
+    fun play(element: String) {
+        val pictures = plan.items.filterIsInstance<Picture>().filter { it.touchLabel != 0 }
+        pictures.zip(pictureViews(this)).forEach { (picture, view) ->
+            if (plan.zones.any { it.element == element && picture.bounds.contains(it.bounds) }) view.post {
+                view.isPressed = true
+                view.post { view.isPressed = false }
+            }
+        }
+    }
+
+    private fun pictureViews(view: View): List<View> = when {
+        view.id == R.id.widget_picture_image -> listOf(view)
+        view is ViewGroup -> (0 until view.childCount).flatMap { pictureViews(view.getChildAt(it)) }
+        else -> emptyList()
     }
 
     // The widget opens the settings when tapped, which makes no sense inside them: leave the touch to the parent.

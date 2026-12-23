@@ -15,7 +15,7 @@ class WidgetSettingsTest {
     private val base = WidgetSettings(sheet.id)
 
     @Test fun stylesDeclareUniqueStableIdentifiers() {
-        assertEquals(listOf("sheet", "agenda", "floating", "classic"), WidgetStyles.all.map { it.id })
+        assertEquals(listOf("sheet", "agenda", "floating", "nature", "classic"), WidgetStyles.all.map { it.id })
         WidgetStyles.all.forEach { style ->
             val settings = style.elements.flatMap { element ->
                 element.settings.flatMap { listOf(it) + ((it as? NumberOption)?.companions ?: emptyList()) } + listOfNotNull(element.toggle)

@@ -15,6 +15,12 @@ class Scene(
     val measure: TextMeasurer
 ) {
     fun color(option: ColorOption) = values.color(option, dark)
+
+    /** The largest look, up to its chosen size, that fits the space. */
+    fun fit(text: String, look: TextLook, width: Float, height: Float): TextLook {
+        val scale = minOf(1f, width / measure.width(text, look).coerceAtLeast(1f), height / measure.lineHeight(look))
+        return if (scale >= 1f) look else look.copy(sizeSp = maxOf(8f, look.sizeSp * scale))
+    }
 }
 
 /**
@@ -34,7 +40,7 @@ interface WidgetStyle {
 }
 
 object WidgetStyles {
-    val all: List<WidgetStyle> = listOf(ModularStyle.CALENDAR_SHEET, ModularStyle.AGENDA, ModularStyle.FLOATING, ClassicStyle)
+    val all: List<WidgetStyle> = listOf(ModularStyle.CALENDAR_SHEET, ModularStyle.AGENDA, ModularStyle.FLOATING, NatureStyle, ClassicStyle)
     val default: WidgetStyle = ModularStyle.CALENDAR_SHEET
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: default
 }

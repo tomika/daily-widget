@@ -34,19 +34,24 @@ Data flow for the widget: `DailyWidgetProvider` → `WidgetUpdater.refreshWidget
 
 Everything in the `style` package is built around these parts:
 
-- **`WidgetStyle`** is a base layout: id, label, palette option, `ElementSpec`s and a `layout` function. `WidgetStyles.all` is the registry. `ModularStyle` is one composition engine with three presets (`CALENDAR_SHEET`, `AGENDA`, `FLOATING`), which is why their parts can be mixed. `ClassicStyle` is the widget's original text layout.
+- **`WidgetStyle`** is a base layout: id, label, palette option, `ElementSpec`s and a `layout` function. `WidgetStyles.all` is the registry. `ModularStyle` is one composition engine with three presets (`CALENDAR_SHEET`, `AGENDA`, `FLOATING`), which is why their parts can be mixed. `ClassicStyle` is the widget's original text layout. `NatureStyle` is a small style with a layout of its own; use it as the model for new ones.
 - **`Setting` descriptors** (`Options.kt`, `OptionSets.kt`) say what can be adjusted. The canvas, the list of all settings, storage and defaults are all generated from them; `SettingControls` maps each descriptor type to a control. `Traits` marks a setting as advanced (only in the full list), shared between styles, conditionally visible, or resetting others when changed.
 - **`WidgetSettings`** stores only values that differ from the defaults, keyed `styleId.settingId` or `shared.settingId`. Ids and enum codes are persisted, so they must stay stable. Defaults may depend on other values (a form decides its font size, the palette decides colors).
 - **`WidgetDataSource`** returns raw data (dates, names, `Upcoming` items) — never formatted text — and declares its permission and sample data. Only sources requested by `WidgetStyle.sources` are queried.
-- **`WidgetPlan`** is a flat list of fills, icons and labels in dp plus the touch zones of the elements. It is free of Android classes, so layouts are tested on the JVM with a fake `TextMeasurer` and `WidgetTexts`.
+- **`UpcomingLists`** draws birthdays, events, past name days and permission notes into any area; `ListOptions` holds its settings. Every style with a list should use them (`ClassicStyle`, which is one running text, does not).
+- **`WidgetPlan`** is a flat list of fills, icons, pictures and labels in dp plus the touch zones of the elements. It is free of Android classes, so layouts are tested on the JVM with a fake `TextMeasurer` and `WidgetTexts`.
 - **`PlanRenderer`** is the only place that knows `RemoteViews`. Each item is a full-size view positioned by padding, because size setters need API 31. Corner radii are prepared shapes in 4 dp steps for the same reason.
 
 **Adding a style:** write a `WidgetStyle` (or a new `ModularPreset`), add it to `WidgetStyles.all`, add its strings in both languages. The configuration, storage, preview and the generic tests pick it up. **Adding data:** write a `WidgetDataSource` and add it to an element. **A new kind of control** needs a `Setting` subclass and a branch in `SettingControls`.
+
+**Touch effects.** `PlanBuilder.picture` with a `touchLabel` draws a clickable picture. Its drawable is an `<animated-selector>` whose transition from the pressed state is an `<animated-vector>`, so the launcher plays it without waking the app. The animation must end in the state of the still picture. The preview plays it through `WidgetPreview.play`. The branches of `NatureStyle` are generated: change `tools/generate_branch.py` and run it instead of editing the XML.
 
 Other things to know:
 
 - **All widget instances share one config.** `appWidgetId` is only used to return the configure-activity result; `WidgetUpdater.refreshAll` re-renders every instance on save.
 - **Light and dark.** Colors are stored per mode. Auto mode parcels both palettes and the day/night-qualified `widget_daily.xml` selects one when the host reinflates; forced modes use `widget_fixed.xml`. On API 31+ every launcher size is sent, limited to six because of the binder limit.
+- **Past and dismissed items.** `DataSources` decides what is still shown after it is over (`*.keep` settings) and marks it `past`. Styles only report where an item is drawn (`PlanBuilder.tap`); `Dismissal` decides from the settings whether a tap does nothing special, asks (`DismissActivity`) or removes at once (`DismissReceiver`). `DismissedItems` keeps the ids in its own prefs file. Use `List<Upcoming>.fitting`, so that past items never push out upcoming ones.
+- **Refreshing.** `WidgetData.nextChange` is the moment the content goes out of date; `RefreshAlarm` schedules an inexact alarm for it.
 - **Migration.** `LegacySettings` turns preferences written before styles existed into `ClassicStyle` settings when no `style` key is present. Old keys are left in place. Without any saved settings the default is `CALENDAR_SHEET`.
 - **The preview applies the real RemoteViews** with the application context: the inflater of an AppCompat activity substitutes views that reject `RemoteViews` calls.
 - **`NameDayStore.load` falls back to `NameDayProvider.defaultNames` only when the key is absent** — a saved empty map stays empty. It shares the `daily_widget_config` prefs file under `name_days`. `NameDayProvider` holds the 365-entry bundled Hungarian table (sourced from Wikipedia; see README for attribution and revisions), asserted complete by `NameDayStoreTest`.

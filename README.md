@@ -11,6 +11,8 @@ Android home screen widget showing:
 - **Calendar sheet** – a colored date block with the name day and a list of what is coming up
 - **Agenda** – birthdays and events merged into one list by day
 - **Floating text** – large serif text directly on the wallpaper
+- **Blossoming branch** – the date on a slice of wood under a branch that comes alive when touched: petals or leaves fall,
+  a butterfly flies or it snows, depending on the chosen season or the date
 - **Classic** – the original text layout with automatic, vertical, horizontal or grid arrangement
 
 Every style is a starting point: the shape of the date and the name day, the kind of list, fonts, sizes,
@@ -23,13 +25,17 @@ Each style remembers its own changes and can be reset separately.
 - all settings in one list behind the gear button, including margins, order, prefixes and date format
 - separate light and dark colors, with automatic or forced mode
 - birthday and event lookahead days
+- how long name days, birthdays and events stay visible once they are over (by default birthdays for 2 days, the others not at all)
+- removing an item from the widget by tapping it, set separately for past and upcoming items: never, after confirmation or at once
+  (by default only past ones, after confirmation); the calendar and the contacts are not changed, and removed items can be brought back
 - searchable name day calendar with per-day editing and reset
 - UTF-8 file import/export through Android's system document picker (`MM-DD=Name1, Name2`), validated, with merge or replace
 - English and Hungarian UI, widget text, errors and accessibility labels
 - explicit Save, discard confirmation, and draft restoration after activity recreation
 
 The document picker grants access only to the selected file; no broad storage permission is needed.
-All widget instances share the same settings; tap any widget to reopen the configuration.
+All widget instances share the same settings; tap any widget outside its removable items to reopen the configuration.
+The widget refreshes itself when an event ends and at midnight; to save power Android may delay this by about 10 minutes.
 Widgets can start at 1×1 and resize in both directions. Smaller sizes show less, starting with what comes next.
 An empty date pattern uses the language default; custom patterns use Java DateTimeFormatter date fields.
 Settings saved by versions without styles are kept as the Classic style.

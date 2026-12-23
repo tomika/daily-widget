@@ -10,6 +10,24 @@
         <item name="android:colorBackground">@color/ui_ground</item>
         <item name="android:windowBackground">@color/ui_ground</item>
         <item name="android:textColorPrimary">@color/ui_ink</item>
+        <item name="materialAlertDialogTheme">@style/DialogOverlay</item>
+    </style>
+
+    <style name="DialogOverlay" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="shapeAppearanceMediumComponent">@style/DialogShape</item>
+        <item name="buttonBarPositiveButtonStyle">@style/DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/DialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/DialogButton</item>
+    </style>
+    <style name="DialogShape" parent="ShapeAppearance.MaterialComponents.MediumComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+    <style name="DialogButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textSize">15sp</item>
+        <item name="shapeAppearance">@style/DialogShape</item>
     </style>
 
     <!-- Only the dialog is visible, over the home screen. -->

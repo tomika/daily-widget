@@ -62,6 +62,7 @@ class PlanRenderer(private val context: Context) {
         val (layout, id) = when (item) {
             is Fill -> R.layout.widget_fill to R.id.widget_fill
             is Icon -> R.layout.widget_icon to R.id.widget_icon
+            is Picture -> if (item.touchLabel == 0) R.layout.widget_icon to R.id.widget_icon else R.layout.widget_picture to R.id.widget_picture
             is Label -> when {
                 item.top -> R.layout.widget_paragraph
                 item.shadow -> when (item.align) {
@@ -84,12 +85,12 @@ class PlanRenderer(private val context: Context) {
                     tint(id, item.color)
                 }
                 is Icon -> {
-                    setImageViewResource(id, when (item.symbol) {
-                        Symbol.CAKE -> R.drawable.ic_cake
-                        Symbol.EVENT -> R.drawable.ic_event
-                        Symbol.PERSON -> R.drawable.ic_person
-                    })
+                    setImageViewResource(id, item.drawable)
                     tint(id, item.color)
+                }
+                is Picture -> if (item.touchLabel == 0) setImageViewResource(id, item.drawable) else {
+                    setImageViewResource(R.id.widget_picture_image, item.drawable)
+                    setContentDescription(R.id.widget_picture_image, context.getString(item.touchLabel))
                 }
                 is Label -> {
                     setTextViewText(id, spans(item.runs))

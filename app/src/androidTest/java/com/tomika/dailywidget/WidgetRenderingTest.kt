@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.AnimatedStateListDrawable
+import android.graphics.drawable.AnimatedVectorDrawable
 import android.os.Parcel
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
@@ -12,6 +14,7 @@ import android.text.style.TypefaceSpan
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
@@ -120,7 +123,7 @@ class WidgetRenderingTest {
                 val fixed = parceled(WidgetUpdater.createViews(context("en", !dark), auto.with(SharedOptions.theme, theme),
                     sample(context("en")), 340f, 168f)).apply(context("en", !dark), null)
                 val name = texts(fixed).last().text as Spanned
-                assertEquals(auto.resolve().color(style.events.color, dark),
+                assertEquals(auto.resolve().color(style.lists.events.color, dark),
                     name.getSpans(0, 1, ForegroundColorSpan::class.java).single().foregroundColor)
             }
         }
@@ -200,6 +203,23 @@ class WidgetRenderingTest {
             assertTrue(intent("event:1@2", false).isBroadcast)
         }
         assertNotEquals(intent("event:1@2", false), intent("event:1@3", false))
+    }
+
+    /** The launcher runs the animation, so nothing but the drawable may be needed for it. */
+    @Test fun theBranchAnimatesWhenItIsReleased() {
+        instrumentation.runOnMainSync {
+            BranchLook.entries.forEach { look ->
+                val settings = WidgetSettings(NatureStyle.id).with(NatureStyle.branchLook, look).with(SharedOptions.theme, WidgetTheme.LIGHT)
+                val view = host(context("en"), settings, 340, 168).findViewById<ImageView>(R.id.widget_picture_image)
+                assertTrue(view.isClickable)
+                assertFalse(view.contentDescription.isNullOrBlank())
+                val states = view.drawable as AnimatedStateListDrawable
+                view.isPressed = true
+                assertFalse(states.current is AnimatedVectorDrawable)
+                view.isPressed = false
+                assertTrue(look.name, states.current is AnimatedVectorDrawable)
+            }
+        }
     }
 
     /** Android 12+ receives up to six sizes in one update, which shares a binder buffer of 1 MB. */

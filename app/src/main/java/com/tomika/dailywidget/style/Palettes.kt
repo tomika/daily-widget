@@ -32,6 +32,9 @@ object Palettes {
     val SAND = Palette("sand", R.string.palette_sand,
         Tones(0xFFF6E7D3, 0xFF3A2410, 0xFF8A4B14, 0xFFFFFFFF, 0xFFFDF7EE, 0xFF8A4B14),
         Tones(0xFF2C2115, 0xFFFBEBD7, 0xFFF0BC8A, 0xFF3A2410, 0xFF45331F, 0xFFF0BC8A))
+    val MEADOW = Palette("meadow", R.string.palette_meadow,
+        Tones(0xFFF5F1E3, 0xFF33391F, 0xFF5B7A3A, 0xFFFFFFFF, 0xFFE4E8CD, 0xFFB8476F),
+        Tones(0xFF1D281E, 0xFFF1EFDF, 0xFFB9D48F, 0xFF1D281E, 0xFF31402F, 0xFFF3A9C0))
     val WHITE_TEXT = Tones(0xFF1B1530, 0xFFFFFFFF, 0xFFFFFFFF, 0xFF1B1530, 0xFFFFFFFF, 0xFFFFFFFF)
         .let { Palette("white_text", R.string.palette_white_text, it, it) }
     val DARK_TEXT = Tones(0xFFFFFFFF, 0xFF1B1530, 0xFF1B1530, 0xFFFFFFFF, 0xFFFFFFFF, 0xFF1B1530)
@@ -41,5 +44,5 @@ object Palettes {
         Tones(0xFFFFFFFF, 0xFF111111, 0xFF111111, 0xFFFFFFFF, 0xFFFFFFFF, 0xFF111111),
         Tones(0xFF000000, 0xFFF5F5F5, 0xFFF5F5F5, 0xFF111111, 0xFF333333, 0xFFF5F5F5))
 
-    val all = listOf(RED, SKY, PLUM, FOREST, SAND, WHITE_TEXT, DARK_TEXT)
+    val all = listOf(RED, SKY, PLUM, FOREST, SAND, MEADOW, WHITE_TEXT, DARK_TEXT)
 }

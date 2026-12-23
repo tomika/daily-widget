@@ -59,6 +59,8 @@ class WidgetConfigActivity : AppCompatActivity() {
     private var screen = Screen.CANVAS
     private var parent = Screen.CANVAS
     private var element = Elements.STYLE
+    /** Its pictures play their animation in the next preview. */
+    private var touched: String? = null
     private var expanded: String? = null
     private var dark = false
     private var size = 0
@@ -307,14 +309,14 @@ class WidgetConfigActivity : AppCompatActivity() {
         val widget = WidgetPreview(this, draft, WidgetDataLoader.sample(this, draft, names), width, height, dark, element) { select(it) }
         area.addView(ScaledPreviewLayout(this, width, height, (area.height / resources.displayMetrics.density).toInt()).apply { addView(widget) },
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        touched?.let(widget::play)
+        touched = null
     }
 
     private fun select(id: String) {
         element = id
-        if (screen == Screen.CANVAS) {
-            renderPreview()
-            render()
-        } else show(Screen.CANVAS)
+        touched = id
+        show(Screen.CANVAS)
     }
 
     private fun canvas(panel: LinearLayout) {

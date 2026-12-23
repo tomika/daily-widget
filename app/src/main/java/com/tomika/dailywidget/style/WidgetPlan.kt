@@ -1,10 +1,14 @@
 package com.tomika.dailywidget.style
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+
 /** Bounds in dp, relative to the top left corner of the widget. */
 data class Bounds(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     val width get() = right - left
     val height get() = bottom - top
     fun contains(x: Float, y: Float) = x in left..right && y in top..bottom
+    fun contains(other: Bounds) = contains(other.left, other.top) && contains(other.right, other.bottom)
 }
 
 data class TextLook(val font: WidgetFont, val sizeSp: Float, val bold: Boolean, val italic: Boolean, val color: Int)
@@ -12,7 +16,8 @@ data class TextRun(val text: String, val look: TextLook)
 
 enum class Align { START, CENTER, END }
 enum class Corners { ALL, LEFT, TOP }
-enum class Symbol { CAKE, EVENT, PERSON }
+/** Height of a digit's line without the unused space above and below it. */
+const val DIGITS = .82f
 
 sealed interface PlanItem { val bounds: Bounds }
 data class Fill(override val bounds: Bounds, val color: Int, val radius: Int = 0, val corners: Corners = Corners.ALL) : PlanItem
@@ -21,7 +26,12 @@ data class Label(override val bounds: Bounds, val runs: List<TextRun>, val align
                  val maxLines: Int = 1, val shadow: Boolean = false, val top: Boolean = false) : PlanItem {
     val text get() = runs.joinToString("") { it.text }
 }
-data class Icon(override val bounds: Bounds, val symbol: Symbol, val color: Int) : PlanItem
+data class Icon(override val bounds: Bounds, @DrawableRes val drawable: Int, val color: Int) : PlanItem
+/**
+ * A drawable in its own colors. With a [touchLabel] for screen readers it reacts to touch: the launcher then plays
+ * the transition from the pressed state of an animated selector, without the app running.
+ */
+data class Picture(override val bounds: Bounds, @DrawableRes val drawable: Int, @StringRes val touchLabel: Int = 0) : PlanItem
 
 /** Where an element ended up, so that the live canvas can select it by touch. */
 data class Zone(val element: String, val bounds: Bounds)
@@ -77,7 +87,10 @@ class PlanBuilder(private val width: Float, private val height: Float) {
     fun label(bounds: Bounds, text: String, look: TextLook, align: Align = Align.START, shadow: Boolean = false) {
         if (text.isNotEmpty()) clip(bounds)?.let { items += Label(it, listOf(TextRun(text, look)), align, 1, shadow) }
     }
-    fun icon(bounds: Bounds, symbol: Symbol, color: Int) { clip(bounds)?.let { items += Icon(it, symbol, color) } }
+    fun icon(bounds: Bounds, @DrawableRes drawable: Int, color: Int) { clip(bounds)?.let { items += Icon(it, drawable, color) } }
+    fun picture(bounds: Bounds, @DrawableRes drawable: Int, @StringRes touchLabel: Int = 0) {
+        clip(bounds)?.let { items += Picture(it, drawable, touchLabel) }
+    }
     fun zone(element: String, bounds: Bounds) { clip(bounds)?.let { zones += Zone(element, it) } }
     /** Call it wherever an [item] is drawn; the settings decide whether tapping it does anything. */
     fun tap(item: Upcoming, bounds: Bounds) { if (item.id.isNotEmpty()) clip(bounds)?.let { taps += Tap(item, it) } }

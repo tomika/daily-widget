@@ -9,6 +9,7 @@ class ModularStyleTest {
     private val sheet = WidgetSettings(ModularStyle.CALENDAR_SHEET.id)
     private val agenda = WidgetSettings(ModularStyle.AGENDA.id)
     private val floating = WidgetSettings(ModularStyle.FLOATING.id)
+    private val nature = WidgetSettings(NatureStyle.id)
 
     @Test fun calendarSheetShowsTheDateBlockTheNameAndBothLists() {
         assertEquals(listOf("december", "23", "szerda", "Viktória", "holnap", "Anna születésnapja", "ma 17:30", "Karácsonyi vásár",
@@ -34,7 +35,7 @@ class ModularStyleTest {
 
     @Test fun aPartOfOneStyleCanBeMovedIntoAnother() {
         val style = ModularStyle.CALENDAR_SHEET
-        val mixed = sheet.with(style.list, ListForm.BY_DAY).with(style.nameForm, NameForm.CHIP).with(style.eventOpacity, 100)
+        val mixed = sheet.with(style.lists.form, ListForm.BY_DAY).with(style.nameForm, NameForm.CHIP).with(style.lists.eventOpacity, 100)
         val plan = mixed.plan(358, 200)
         assertTrue("23" in plan.texts)
         assertTrue("Anna születésnapja" in plan.texts || "Anna" in plan.texts)
@@ -97,7 +98,7 @@ class ModularStyleTest {
     }
 
     @Test fun everyShownItemCanBeTappedExactlyWhereItIsDrawn() {
-        for (settings in listOf(sheet, agenda, floating)) for ((width, height) in listOf(420 to 400, 358 to 170, 358 to 90, 170 to 170, 80 to 80)) {
+        for (settings in listOf(sheet, agenda, floating, nature)) for ((width, height) in listOf(420 to 400, 358 to 170, 358 to 90, 170 to 170, 80 to 80)) {
             val plan = settings.plan(width, height, withPast())
             assertTrue(plan.taps.isNotEmpty())
             plan.taps.forEach { (item, area) ->
@@ -123,7 +124,7 @@ class ModularStyleTest {
 
     @Test fun hiddenElementsLeaveNoTraceAndAreNotQueried() {
         val style = ModularStyle.CALENDAR_SHEET
-        val settings = sheet.with(style.dateOn, false).with(style.birthdaysOn, false)
+        val settings = sheet.with(style.dateOn, false).with(style.lists.birthdaysOn, false)
         val plan = settings.plan(358, 170)
         assertFalse("23" in plan.texts)
         assertFalse("Anna" in plan.texts)
@@ -136,7 +137,7 @@ class ModularStyleTest {
         val long = Samples.data(Feed.Ready(Samples.birthdays.map { it.copy(title = "Nagyon Hosszú Nevű Ismerős Kázmér") }),
             Feed.Ready(Samples.events.map { it.copy(title = "Rendkívül hosszú című esemény a naptárban") }), "Ádám, Éva, Nikolasz, Kristóf")
         repeat(20_000) { round ->
-            var settings = WidgetSettings(listOf(sheet, agenda, floating)[round % 3].styleId)
+            var settings = WidgetSettings(listOf(sheet, agenda, floating, nature)[round % 4].styleId)
             val style = settings.style
             repeat(random.nextInt(8)) { settings = randomize(settings, style.elements.flatMap { it.settings + listOfNotNull(it.toggle) }.random(random), random) }
             // Large margins are the user's own choice and may push everything out.
