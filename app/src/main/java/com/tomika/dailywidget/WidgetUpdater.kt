@@ -42,7 +42,7 @@ object WidgetUpdater {
                 renderer.into(this, R.id.widget_dark, plan(context, settings, data, widthDp, heightDp, true), ::part, ::action)
             }
             // Null clears the touch of an earlier setting.
-            setOnClickPendingIntent(R.id.widget_container, Opening.background(context, values, data.today)?.intent)
+            setOnClickPendingIntent(android.R.id.background, Opening.background(context, values, data.today)?.intent)
         }
     }
 
