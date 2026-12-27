@@ -78,3 +78,10 @@ cross-checked against the verified Hungarian
 [date-based name day list](https://hu.wikipedia.org/w/index.php?title=Magyar_n%C3%A9vnapok_list%C3%A1ja_d%C3%A1tum_szerint&oldid=29163865).
 Wikipedia text is available under the
 [Creative Commons Attribution-ShareAlike 4.0 License](https://creativecommons.org/licenses/by-sa/4.0/).
+
+## Privacy and license
+
+The [privacy policy](PRIVACY_POLICY.md) is also published as [a web page](https://tomika.github.io/daily-widget/privacy.html), which the app links to.
+
+The source code is under the [MIT License](LICENSE). The name day table in `NameDayProvider.kt` is adapted from Wikipedia
+and stays under CC BY-SA 4.0, see above.

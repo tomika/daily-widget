@@ -2,7 +2,7 @@
 
 *[Magyar változat lent / Hungarian version below](#adatvédelmi-szabályzat--daily-widget)*
 
-Effective date: December 23, 2026
+Effective date: December 27, 2026
 
 This privacy policy applies to the Daily Widget Android application (package name: `com.tomika.dailywidget`, referred to below as "the app").
 
@@ -72,7 +72,7 @@ This privacy policy may be updated from time to time, for example when the app's
 
 For questions about this privacy policy or the app, the developer can be reached at:
 
-**116955+tomika@users.noreply.github.com**
+**info.praiseprojector@gmail.com**
 
 ---
 
@@ -80,7 +80,7 @@ For questions about this privacy policy or the app, the developer can be reached
 
 *[English version above](#privacy-policy--daily-widget)*
 
-Hatályos: 2026. december 23.
+Hatályos: 2026. december 27.
 
 Ez az adatvédelmi szabályzat a Daily Widget (csomagnév: `com.tomika.dailywidget`, a továbbiakban: "az alkalmazás") Android alkalmazásra vonatkozik.
 
@@ -150,4 +150,4 @@ Ezt az adatvédelmi szabályzatot időről időre frissíthetjük, például az 
 
 Az adatvédelmi szabályzattal vagy az alkalmazással kapcsolatos kérdés esetén az alábbi e-mail címen érhető el a fejlesztő:
 
-**116955+tomika@users.noreply.github.com**
+**info.praiseprojector@gmail.com**

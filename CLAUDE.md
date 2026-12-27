@@ -79,6 +79,8 @@ File import/export uses `ActivityResultContracts.OpenDocument`/`CreateDocument` 
 
 `MainActivity` is only a launcher shim that forwards to `WidgetConfigActivity`.
 
+The privacy policy exists twice with the same text: `PRIVACY_POLICY.md` and `docs/privacy.html`. Change both together. GitHub Pages serves `docs`, and all settings link to that page (`PRIVACY_POLICY` in `WidgetConfigActivity`), so its address must stay.
+
 ## Testing conventions
 
 `app/src/test` is plain JUnit 4 on the JVM with no Robolectric — anything needing a `Context` (stores, `RemoteViews`, the activity) belongs in `app/src/androidTest`. Instrumented tests that touch `SharedPreferences` use `InstrumentationRegistry.getInstrumentation().context` (the test APK) rather than `targetContext`, so a test run never clobbers real user settings; keep that distinction when adding store tests.
