@@ -19,6 +19,9 @@ captures/
 .cxx/
 release/
 
+# Texts and pictures for the Google Play listing
+/play/
+
 # Signing material — never commit
 *.jks
 *.keystore
