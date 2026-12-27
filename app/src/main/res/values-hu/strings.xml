@@ -113,6 +113,8 @@
     <string name="group_data">"Adatok"</string>
     <string name="name_days">"Névnapok"</string>
     <string name="name_days_hint">"Szerkesztés, importálás, exportálás"</string>
+    <string name="privacy_policy">"Adatvédelmi szabályzat"</string>
+    <string name="privacy_policy_hint">"Hogyan kezeli az alkalmazás az adataidat. A böngészőben nyílik meg."</string>
     <string name="edit_name_days">"Névnapok szerkesztése"</string>
     <string name="contacts">"Névjegyek"</string>
     <string name="calendar">"Naptár"</string>

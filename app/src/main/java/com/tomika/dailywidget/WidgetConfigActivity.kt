@@ -417,10 +417,12 @@ class WidgetConfigActivity : AppCompatActivity() {
         ui.pressable(this)
         minHeight = ui.dp(48)
         gravity = Gravity.CENTER_VERTICAL
-        setOnClickListener {
-            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))) }
-            catch (_: ActivityNotFoundException) { notice(R.string.open_failed) }
-        }
+        setOnClickListener { openPage("https://open-meteo.com/") }
+    }
+
+    private fun openPage(address: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) }
+        catch (_: ActivityNotFoundException) { notice(R.string.open_failed) }
     }
 
     private fun styles(): View {
@@ -597,6 +599,8 @@ class WidgetConfigActivity : AppCompatActivity() {
                 })
             })
         }
+        // Google Play asks for this link inside the app too.
+        list.addView(entry(ui.string(R.string.privacy_policy), ui.string(R.string.privacy_policy_hint), R.drawable.ic_next) { openPage(PRIVACY_POLICY) })
         group(R.string.home_title)
         list.addView(ui.caption(ui.string(R.string.home_instructions)))
         list.addView(ui.caption(ui.string(R.string.resize_instructions)).apply { setPadding(0, ui.dp(8), 0, ui.dp(16)) })
@@ -762,5 +766,6 @@ class WidgetConfigActivity : AppCompatActivity() {
         const val CELL_WIDTH = 88
         const val CELL_HEIGHT = 90
         const val CELL_GAP = 12
+        const val PRIVACY_POLICY = "https://tomika.github.io/daily-widget/privacy.html"
     }
 }

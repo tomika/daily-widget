@@ -1,8 +1,11 @@
 package com.tomika.dailywidget
 
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
+import android.os.PatternMatcher
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -88,6 +91,25 @@ class ConfigPanelTest {
         snapshot("settings-dismiss")
         click(string(R.string.back))
         assertNotNull(find(string(R.string.all_settings)))
+    }
+
+    @Test fun thePrivacyPolicyOpensInTheBrowser() {
+        val page = IntentFilter(Intent.ACTION_VIEW).apply {
+            addDataScheme("https")
+            addDataAuthority("tomika.github.io", null)
+            addDataPath("/daily-widget/privacy.html", PatternMatcher.PATTERN_LITERAL)
+        }
+        // Blocks the start of the browser.
+        val monitor = instrumentation.addMonitor(page, null, true)
+        click(string(R.string.all_settings))
+        instrumentation.runOnMainSync {
+            val label = views().first { (it as? TextView)?.text?.toString() == string(R.string.privacy_policy) }
+            label.requestRectangleOnScreen(Rect(0, 0, label.width, label.height), true)
+        }
+        snapshot("settings-privacy")
+        expand(string(R.string.privacy_policy))
+        assertEquals(1, monitor.hits)
+        instrumentation.removeMonitor(monitor)
     }
 
     @Test fun nameDaysCanBeSearched() {
