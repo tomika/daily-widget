@@ -6,6 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Single-module Android app (`:app`, package `com.tomika.dailywidget`): a resizable home-screen widget showing the date, the Hungarian name day, upcoming contact birthdays, upcoming calendar events and the weather, plus a configuration activity. Kotlin only, no Compose, no DI framework. Data comes from `SharedPreferences`, `ContactsContract` and `CalendarContract`; only the optional weather uses the network.
 
+## Working agreements
+
+- When the user writes `RFC`, review the uncommitted changes and fix clear issues. Ask before proceeding whenever the right fix is unclear or a decision is needed. Then commit the changes, preferably one commit per feature or coherent change. Keep changes together when splitting them would be cumbersome.
+- Commit messages: one short line in English, nothing more — no body and no trailer lines (e.g. no `Co-Authored-By`).
+
 ## Build & test
 
 `java` is not on PATH in this environment; Gradle needs JDK 21 (`gradle/gradle-daemon-jvm.properties` pins `toolchainVersion=21`). Prefix commands with the Android Studio JBR:
