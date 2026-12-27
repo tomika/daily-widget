@@ -9,7 +9,7 @@ Single-module Android app (`:app`, package `com.tomika.dailywidget`): a resizabl
 ## Working agreements
 
 - When the user writes `RFC`, review the uncommitted changes and fix clear issues. Ask before proceeding whenever the right fix is unclear or a decision is needed. Then commit the changes, preferably one commit per feature or coherent change. Keep changes together when splitting them would be cumbersome.
-- Commit messages: one short line in English, nothing more — no body and no trailer lines (e.g. no `Co-Authored-By`).
+- Commit messages: one short line in English, nothing more — no body and no trailer lines (e.g. no `Co-Authored-By`). The hook `.githooks/commit-msg` rejects a body and `Co-Authored-By`; turn it on once per clone with `git config core.hooksPath .githooks`, and do not bypass it with `--no-verify`. Git does not run it for `git revert`, so shorten that message with `git commit --amend`.
 
 ## Build & test
 

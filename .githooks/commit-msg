@@ -1,0 +1,19 @@
+#!/bin/sh
+# Accepts only commit messages of one line without trailers, see CLAUDE.md.
+# Turned on once per clone with: git config core.hooksPath .githooks
+
+# What the editor shows below the scissors line and in comments is not part of the message.
+message=$(sed '/^. -* >8 -*$/,$d' "$1" | git stripspace --strip-comments)
+
+reject() {
+    echo "Commit rejected: $1" >&2
+    echo "Use one short line in English, without a body or trailer lines." >&2
+    exit 1
+}
+
+if printf '%s\n' "$message" | grep -qi '^co-authored-by:'; then
+    reject "the message has a Co-Authored-By line."
+fi
+if [ "$(printf '%s\n' "$message" | wc -l)" -gt 1 ]; then
+    reject "the message has more than one line."
+fi
